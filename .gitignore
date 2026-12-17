@@ -1,0 +1,20 @@
+node_modules/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+
+# Local Pi state and user artwork
+.pi/
+.pi-skin/
+/auth.json
+/settings.json
+/pi-skin.json
+/open-tui.json
+/models.json
+/portraits/
+/sessions/
+*.jsonl
