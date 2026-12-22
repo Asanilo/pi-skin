@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "2.6.2",
-    "pi-better-render": "0.6.0"
+    "pi-better-render": "0.6.1"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "1.10.0",

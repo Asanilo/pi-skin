@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Adopt [Better Render 0.6.1](https://github.com/JeffeyChou/pi-better-render/pull/17) for formula copying with Tidy. Selections with missing or reordered cells keep their original text, and unknown images keep all their rows. Clicking a formula still opens the image viewer.
+
 ## 0.1.0
 
 First public release for Pi 1.10.0 on Linux.

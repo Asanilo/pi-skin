@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setCapabilities, setCellDimensions, stripTerminalSequences } from "@earendil-works/pi-tui";
-import { installCopyHook, rememberFormulaSource, selectionWithFormulas, type SelectionHost } from "../render/src/pi/copy.ts";
+import { formulaAt, installCopyHook, rememberFormulaSource, selectionWithFormulas, type SelectionHost } from "../render/src/pi/copy.ts";
 import { createMathRenderer } from "../render/src/pi/formula.ts";
-import { placeholderRows, setKittyWriter } from "../render/src/pi/kitty.ts";
+import { registerImage, placeholderRows, setKittyWriter } from "../render/src/pi/kitty.ts";
 import { loadMathJaxSync } from "../render/src/core/math/mathjax.ts";
 import { renderMarkdown } from "../render/src/pi/rich-markdown.ts";
 import { plainStyle } from "../render/src/core/style.ts";
@@ -172,6 +172,46 @@ test("end to end: rendered formulas copy back as the Markdown they came from", (
 	assert.equal(copied.split("$$").length - 1, 2, "the display formula is copied once");
 });
 
+test("a cleaned selection preserves every row of an unknown image", () => {
+	const rows = placeholderRows(UNKNOWN, 3, 3);
+	const tui = host(rows.map((row) => `│ ${row} │`));
+	const cleaned = stripTerminalSequences(rows.join("\n"));
+	tui.getActiveSelectionText = () => cleaned;
+	installCopyHook(tui);
+	assert.equal(tui.getActiveSelectionText(), cleaned);
+});
+
+test("extra placeholder groups in a cleaned selection must not receive the wrong formula", () => {
+	const formula = placeholderRows(INLINE, 6, 1)[0]!;
+	const other = placeholderRows(UNKNOWN, 2, 1)[0]!;
+	const tui = host([`│ ${formula} │`]);
+	const cleaned = stripTerminalSequences(`${other} ${formula}`);
+	tui.getActiveSelectionText = () => cleaned;
+	installCopyHook(tui);
+	assert.equal(tui.getActiveSelectionText(), cleaned);
+});
+
+test("cleaned selections with missing or reordered cells keep the host's text", () => {
+	const formula = placeholderRows(INLINE, 6, 1)[0]!;
+	const other = placeholderRows(UNKNOWN, 2, 1)[0]!;
+	for (const changed of [formula, `${other} ${formula}`]) {
+		const tui = host([`│ ${formula} ${other} │`]);
+		const cleaned = stripTerminalSequences(changed);
+		tui.getActiveSelectionText = () => cleaned;
+		installCopyHook(tui);
+		assert.equal(tui.getActiveSelectionText(), cleaned);
+	}
+});
+
+test("cleaned selections keep unknown image rows alongside a known formula", () => {
+	const rows = placeholderRows(UNKNOWN, 3, 3);
+	const formula = placeholderRows(INLINE, 6, 1)[0]!;
+	const tui = host([...rows, formula].map((row) => `│ ${row} │`));
+	tui.getActiveSelectionText = () => stripTerminalSequences([...rows, formula].join("\n"));
+	installCopyHook(tui);
+	assert.equal(tui.getActiveSelectionText(), stripTerminalSequences([...rows, "$C_\\ell^*$"].join("\n")));
+});
+
 test("reload keeps aligned math glyph offsets when the MathJax bundle is shared", async () => {
 	const { createRequire } = await import("node:module");
 	const require = createRequire(import.meta.url);
@@ -193,4 +233,17 @@ test("reload keeps aligned math glyph offsets when the MathJax bundle is shared"
 		fresh.loadMathJaxSync();
 		assert.equal(fresh.formulaSvg(tex, true), expected);
 	}
+});
+
+test("clicks use the original image ID after wide text and ignore uncolored cells", () => {
+	setKittyWriter(undefined);
+	const id = 0x370099;
+	registerImage(id, "Zm94", 3, 1);
+	const cells = placeholderRows(id, 3, 1)[0]!;
+	const row = `公式 ${cells} end`;
+	assert.equal(formulaAt(row, 4), undefined);
+	assert.equal(formulaAt(row, 5), "Zm94");
+	assert.equal(formulaAt(row, 7), "Zm94");
+	assert.equal(formulaAt(row, 8), undefined);
+	assert.equal(formulaAt(stripTerminalSequences(row), 5), undefined);
 });
