@@ -113,6 +113,7 @@ export function installHeader(pi: ExtensionAPI, options: ReturnType<typeof confi
 					hover: editing ? undefined : hover,
 					localize: true,
 					updates: menu.count,
+					unread: menu.unread,
 				});
 			}
 			const adjust = size

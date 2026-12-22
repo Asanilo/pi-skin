@@ -33,6 +33,7 @@ export function landing(
 		active?: string;
 		localize?: boolean;
 		updates?: number;
+		unread?: boolean;
 		nav?: HomeNav;
 		art?: {
 			lines: readonly string[];
@@ -84,6 +85,7 @@ export function landing(
 		const selected = hover === key || opts.active === key;
 		const label =
 			theme.fg(selected ? color : "text", opts.localize ? title(key) : key) +
+			(key === "Extensions" && opts.unread ? theme.fg("accent", " ●") : "") +
 			(key === "Extensions" && opts.updates ? theme.fg("warning", " ↑" + opts.updates) : "");
 		const icon = theme.fg(selected ? color : "muted", icons[key]);
 		return (tiny ? "" : icon + "  ") + (hover === key ? theme.bold(label) : label);

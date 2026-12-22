@@ -1,3 +1,4 @@
+import { Changelogs, type StartupNotes } from "./changelog.ts";
 import { compatible } from "../integrations/pi.ts";
 import { modelControls } from "../../open-tui/extensions/open-tui/model-controls.ts";
 import { existsSync } from "node:fs";
@@ -38,7 +39,9 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 
 	let picture: ((compact: boolean) => readonly string[] | undefined) | undefined;
 	const updates: string[] = [];
+	const news = new Changelogs();
 	const menu: Menu = {
+		news,
 		get slots() {
 			return slots;
 		},
@@ -150,6 +153,9 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 		get busy() {
 			return busy;
 		},
+		get unread() {
+			return news.any;
+		},
 		get count() {
 			return updateCount(menu);
 		},
@@ -167,7 +173,8 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			pending = undefined;
 			picture = avatar;
 			if (!tui || !compatible) return;
-			type Notices = {
+			type Notices = StartupNotes & {
+				showLoadedResources(options: unknown): void;
 				ui: TUI;
 				showPackageUpdateNotification(names: string[]): void;
 				showNewVersionNotification(release: NonNullable<Menu["piUpdate"]>): void;
@@ -175,7 +182,16 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			const proto = InteractiveMode.prototype as unknown as Notices;
 			const packages = proto.showPackageUpdateNotification;
 			const version = proto.showNewVersionNotification;
+			const resources = proto.showLoadedResources;
 			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Extensions");
+			function onResources(this: Notices, options: unknown) {
+				// Pi loads resources on both startup and /reload. Preserve diagnostics,
+				// then claim only the startup changelogs we could save for later.
+				resources.call(this, options);
+				if (!canShow(this.ui) || !news.capture(this)) return;
+				this.startupNoticesShown = true;
+				this.ui.requestRender();
+			}
 			function onPackages(this: Notices, names: string[]) {
 				if (!canShow(this.ui) || !Array.isArray(names)) return packages.call(this, names);
 				updates.splice(0, updates.length, ...new Set(names));
@@ -186,9 +202,11 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 				menu.piUpdate = release;
 				this.ui.requestRender();
 			}
+			if (typeof resources === "function") proto.showLoadedResources = onResources;
 			if (typeof packages === "function") proto.showPackageUpdateNotification = onPackages;
 			if (typeof version === "function") proto.showNewVersionNotification = onVersion;
 			restore = () => {
+				if (proto.showLoadedResources === onResources) proto.showLoadedResources = resources;
 				if (proto.showPackageUpdateNotification === onPackages)
 					proto.showPackageUpdateNotification = packages;
 				if (proto.showNewVersionNotification === onVersion) proto.showNewVersionNotification = version;

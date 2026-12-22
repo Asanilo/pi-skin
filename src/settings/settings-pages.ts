@@ -28,6 +28,7 @@ export type Entry = {
 	change?(step: number): void;
 };
 export type Menu = {
+	news?: import("../home/changelog.ts").Changelogs;
 	adjustPortrait?: SettingsPopup;
 	adjustNav?: SettingsPopup;
 	slots: string[];

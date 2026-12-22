@@ -1,6 +1,7 @@
 import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	getCapabilities,
+	matchesKey,
 	hyperlink,
 	stripTerminalSequences,
 	visibleWidth,
@@ -11,6 +12,7 @@ import type { Menu } from "../settings/settings-pages.ts";
 import { windowStart, type Panel } from "../ui/picker.ts";
 import { supportedPi } from "../integrations/pi.ts";
 
+import { reader } from "./changelog.ts";
 import { checkPi, packages, packageTargets, type PackageTarget } from "./update-sources.ts";
 
 type Scope = "official" | "extensions";
@@ -71,25 +73,41 @@ async function run(pi: ExtensionAPI, target: "official" | PackageTarget, cwd: st
 export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, refresh: () => void) {
 	const state = progress.get(menu) ?? {};
 	progress.set(menu, state);
-	let scope: Scope =
-		state.running?.scope ?? (menu.piUpdate && !menu.updates.length ? "official" : "extensions");
+	const news = menu.news;
+	let reading: ReturnType<typeof reader> | undefined;
+	const preferOfficial = (news?.has(news.pi) || menu.piUpdate) && !menu.updates.length && !news?.hasPackages;
+	let scope: Scope = state.running?.scope ?? (preferOfficial ? "official" : "extensions");
 	let offset = 0;
 	let list: PackageTarget[] | undefined;
 	const offline = /^(1|yes|true)$/i.test(process.env.PI_OFFLINE ?? "");
+	const withLogs = (items: PackageTarget[]) => {
+		// Loaded local packages may have a changelog too. They remain read-only.
+		for (const [source, log] of news?.packages ?? []) {
+			if (!items.some((item) => item.source === source))
+				items.push({ source, name: log.name, version: log.version, pinned: true });
+		}
+		return items;
+	};
+	const unread = (item: PackageTarget) => {
+		const log = news?.packages.get(item.source);
+		return log && news?.has(log);
+	};
 	const available = () => {
 		if (!list) {
 			try {
-				list = packageTargets(packages(ctx).listConfiguredPackages());
+				list = withLogs(packageTargets(packages(ctx).listConfiguredPackages()));
 			} catch (error) {
-				list = [];
+				list = withLogs([]);
 				state.extensions = { kind: "failed", detail: clean(String(error)) };
 			}
 			if (!list.some((p) => p.source === state.selected))
-				state.selected = (list.find((p) => menu.updates.includes(p.name)) ?? list[0])?.source;
+				state.selected = (list.find(unread) ?? list.find((p) => menu.updates.includes(p.name)) ?? list[0])
+					?.source;
 		}
 		return list;
 	};
 	const target = () => available().find((p) => p.source === state.selected);
+	const selectedLog = () => (scope === "official" ? news?.pi : news?.packages.get(target()?.source ?? ""));
 	const enabled = () =>
 		!offline && !state.running && !(scope === "official" && state.official?.kind === "updated");
 	function installable() {
@@ -114,13 +132,14 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 				} else {
 					const manager = packages(ctx);
 					const pending = await manager.checkForAvailableUpdates();
-					list = packageTargets(manager.listConfiguredPackages());
+					list = withLogs(packageTargets(manager.listConfiguredPackages()));
 					for (const entry of pending) {
 						const pkg = list.find((p) => p.source === entry.source);
 						if (pkg) pkg.name = clean(entry.displayName);
 					}
 					menu.updates.splice(0, menu.updates.length, ...new Set(pending.map((p) => clean(p.displayName))));
-					state.selected = (list.find((p) => menu.updates.includes(p.name)) ?? list[0])?.source;
+					state.selected = (list.find(unread) ?? list.find((p) => menu.updates.includes(p.name)) ?? list[0])
+						?.source;
 					state.checked = true;
 				}
 			} else if (item) {
@@ -151,6 +170,23 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 		}
 	}
 	return {
+		get reading() {
+			return !!reading;
+		},
+		showNotes() {
+			const log = selectedLog();
+			if (!news || !log) return;
+			reading = reader(log, news, refresh);
+		},
+		readerAction(action: string) {
+			if (action === "back") reading = undefined;
+			else if (action === "older") reading?.change(1);
+			else if (action === "newer") reading?.change(-1);
+		},
+		readerInput(key: string) {
+			if (matchesKey(key, "escape")) reading = undefined;
+			else reading?.input(key);
+		},
 		select(next: string) {
 			if (next === "official" || next === "extensions") {
 				scope = next;
@@ -159,6 +195,7 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 		},
 		pick,
 		scroll(delta: number) {
+			if (reading) return reading.scroll(delta);
 			if (scope === "official") offset = Math.max(0, offset + delta);
 			else {
 				const items = available();
@@ -173,21 +210,22 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 		check: () => perform(true),
 		install: () => perform(false),
 		draw(p: Panel, height: number) {
+			if (reading) return reading.draw(p, height);
 			const official = scope === "official";
-			const compact = p.inner < 46;
+			const compact = p.inner < 54;
 			const result = state[scope];
 			const release = menu.piUpdate;
 			const count = menu.updates.length;
 			p.rule(p.y ? "mid" : "top");
 			let head = "";
-			for (const [id, label, n] of [
-				["update:official", tr("官方", "Official"), Number(!!release)],
-				["update:extensions", tr("扩展", "Packages"), count],
-				["page:Installed", tr("命令 ›", "Commands ›"), 0],
+			for (const [id, label, n, hasNotes] of [
+				["update:official", tr("官方", "Official"), Number(!!release), news?.has(news.pi)],
+				["update:extensions", tr("扩展", "Packages"), count, news?.hasPackages],
+				["page:Installed", tr("命令 ›", "Commands ›"), 0, false],
 			] as const) {
 				if (head) head += p.dim(compact ? "  " : "   │   ");
 				const name =
-					p.inner < 35
+					p.inner < 44
 						? id === "page:Installed"
 							? ""
 							: id === "update:official"
@@ -196,7 +234,7 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 						: label;
 				head += p.chip(
 					id,
-					name + (n && p.inner >= 28 ? " ↑" + n : ""),
+					name + (hasNotes ? " ●" : "") + (n && p.inner >= 28 ? " ↑" + n : ""),
 					visibleWidth(head),
 					id === "update:" + scope,
 				);
@@ -251,7 +289,7 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 					if (item)
 						p.row(
 							"package:" + i,
-							item.name,
+							item.name + (unread(item) ? " ●" : ""),
 							i === selected,
 							[item.version, item.pinned ? tr("固定", "Pinned") : menu.updates.includes(item.name) ? "↑" : ""]
 								.filter(Boolean)
@@ -267,8 +305,12 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 			const action = (id: string, label: string, x: number, on: boolean) =>
 				on ? p.chip(id, label, x, true) : p.dim(label);
 			const x = p.inner - visibleWidth(check + update) - 3;
+			const log = selectedLog();
+			const dot = log && news?.has(log) ? "● " : "";
+			const label =
+				dot + (x < 16 ? tr("日志", "Log") : tr("更新日志", "What's New")) + (compact ? "" : "  L");
 			p.line(
-				p.dim(compact ? "← →" : "← →   ↑ ↓   Esc"),
+				log ? p.chip("notes", label, 0, !!news?.has(log)) : p.dim(compact ? "← →" : "← →   ↑ ↓   Esc"),
 				action("check", check, x, enabled()) +
 					p.dim(" │ ") +
 					action("install", update, p.inner - visibleWidth(update), installable()),

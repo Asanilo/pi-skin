@@ -75,7 +75,13 @@ export async function openHome(
 			function act(key: string, end: End, step = 1) {
 				const [kind, ...rest] = key.split(":");
 				const value = rest.join(":");
+				if (page === "Extensions" && updates.reading && kind !== "tab") {
+					updates.readerAction(kind);
+					return;
+				}
 				switch (kind) {
+					case "notes":
+						return updates.showNotes();
 					case "check":
 						return void updates.check();
 					case "install":
@@ -93,6 +99,7 @@ export async function openHome(
 						break;
 					}
 					case "tab":
+						if (updates.reading) updates.readerAction("back");
 						if (value === base()) return end();
 						if (value === "Models") return end({ models: true });
 						history.length = 0;
@@ -189,9 +196,11 @@ export async function openHome(
 					sessions.close();
 				},
 				input(key, end) {
+					const switchTab = matchesKey(key, "tab") || matchesKey(key, "shift+tab");
+					if (page === "Extensions" && updates.reading && !switchTab) return updates.readerInput(key);
 					if (page === "Resume" && matchesKey(key, "ctrl+a")) return act("scope", end);
 					if (matchesKey(key, "escape")) return back(end);
-					if (matchesKey(key, "tab") || matchesKey(key, "shift+tab")) {
+					if (switchTab) {
 						tab = (Math.max(0, menu.slots.indexOf(base())) + (matchesKey(key, "tab") ? 1 : 3)) % 4;
 
 						const direction = matchesKey(key, "tab") ? 1 : 3;
@@ -200,6 +209,7 @@ export async function openHome(
 						return;
 					}
 					if (page === "Extensions") {
+						if (matchesKey(key, "l")) return updates.showNotes();
 						if (matchesKey(key, "u")) return void updates.install();
 						if (matchesKey(key, "c")) return void updates.check();
 						if (matchesKey(key, "left")) return updates.select("official");
@@ -235,7 +245,7 @@ export async function openHome(
 								: [];
 					const sample = example.length ? [theme.fg("muted", tr("效果示例", "Preview")), "", ...example] : [];
 					while (sample.length && sample.length < 10) sample.push("");
-					const mini = below && width >= 66 && height >= 24;
+					const mini = below && width >= 66 && height >= 24 && !updates.reading;
 					const heading = below ? (mini ? 9 : 6) : 0;
 					const split =
 						sample.length > 0 &&
@@ -252,28 +262,24 @@ export async function openHome(
 							? title("Shortcuts")
 							: sectionTitle(page);
 					const badge = updateCount(menu);
-					const tabs = menu.slots.map(
-						(k) => icons[k] + "  " + title(k) + (k === "Extensions" && badge ? " ↑" + badge : ""),
-					);
+					const unread = menu.news?.any;
+					function tabLabel(k: string, width: number) {
+						const suffix = k === "Extensions" ? (unread ? " ●" : "") + (badge ? " ↑" + badge : "") : "";
+						const label = title(k) + suffix;
+						const full = icons[k] + "  " + label;
+						return (
+							[full, icons[k] + " " + label, label, icons[k] + suffix].find(
+								(text) => visibleWidth(text) < width,
+							) ?? icons[k]
+						);
+					}
 					if (layout === "center") {
 						p.rule("top");
 						const cell = Math.floor(p.inner / menu.slots.length);
 						p.line(
-							tabs
-								.map((s, i) =>
-									p.chip(
-										"tab:" + menu.slots[i],
-										fit(
-											visibleWidth(s) <= cell
-												? s
-												: visibleWidth(s.split(" ↑")[0]) <= cell
-													? s.split(" ↑")[0]
-													: icons[menu.slots[i]],
-											cell,
-										),
-										i * cell,
-										menu.slots[i] === base(),
-									),
+							menu.slots
+								.map((k, i) =>
+									p.chip("tab:" + k, fit(tabLabel(k, cell), cell), i * cell, menu.slots[i] === base()),
 								)
 								.join(""),
 						);
@@ -432,7 +438,7 @@ export async function openHome(
 						const k = menu.slots[i],
 							id = "tab:" + k;
 						hits.push({ x, y, width: span, height: 1, key: id });
-						const text = fit((base() === k ? "› " : "  ") + tabs[i], span);
+						const text = fit((base() === k ? "› " : "  ") + tabLabel(k, span - 2), span);
 						return hover === id
 							? theme.fg("syntaxVariable", theme.bold(text))
 							: base() === k
@@ -480,6 +486,7 @@ export async function openHome(
 									fresh: false,
 									slots: menu.slots,
 									updates: badge,
+									unread,
 									signature: "",
 									color: prefs.color,
 									terminal: paletteFor(tui),
