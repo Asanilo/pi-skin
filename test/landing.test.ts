@@ -6,7 +6,7 @@ import { landing, hitAt } from "../src/home/landing.ts";
 import { moonLake } from "../src/home/scenery.ts";
 
 const theme = loadThemeFromPath("themes/pi-slate.json", "truecolor");
-const slots = ["Resume", "Skills", "Extensions", "Settings"];
+const slots = ["Resume", "Skills", "Update", "Settings"];
 const base = { slots, signature: "风吹过山谷", fresh: true, frame: -1, color: "accent" as const };
 const scene = { width: 36, image: false, lines: moonLake(theme) };
 

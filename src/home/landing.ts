@@ -6,7 +6,7 @@ import { pixelLogo } from "./logo.ts";
 export const icons: Record<string, string> = {
 	Resume: "",
 	Skills: "",
-	Extensions: "",
+	Update: "",
 	Settings: "",
 	Commands: "",
 	Models: "",
@@ -83,7 +83,7 @@ export function landing(
 		const selected = hover === key || opts.active === key;
 		const label =
 			theme.fg(selected ? color : "text", opts.localize ? title(key) : key) +
-			(key === "Extensions" && opts.updates ? theme.fg("warning", " ↑" + opts.updates) : "");
+			(key === "Update" && opts.updates ? theme.fg("warning", " ↑" + opts.updates) : "");
 		const icon = theme.fg(selected ? color : "muted", icons[key]);
 		return (tiny ? "" : icon + "  ") + (hover === key ? theme.bold(label) : label);
 	});

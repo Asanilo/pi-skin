@@ -5,7 +5,8 @@ import { preview } from "../settings/settings-preview.ts";
 import { sessionBrowser } from "./resume.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Input, matchesKey, visibleWidth, wrapTextWithAnsi, sliceByColumn } from "@earendil-works/pi-tui";
-import { catalogue, updateCount } from "./catalogue.ts";
+import { catalogue } from "./catalogue.ts";
+import { updateCount, updateView } from "./update.ts";
 import { prefs, tr, title, savePreferences } from "../settings/preferences.ts";
 import { fit, Panel, showPanel, windowStart } from "../ui/picker.ts";
 import { icons, landing, type Hit } from "./landing.ts";
@@ -41,15 +42,17 @@ export async function openHome(
 		showPanel<Action>(ctx, false, (tui, theme) => {
 			let settings: ReturnType<typeof settingsPages> | undefined;
 			const pins = commands.some((c) => c.name === "bookmarks");
+			const updates = updateView(menu, pi, ctx.cwd, () => tui.requestRender());
 			const sessions = sessionBrowser(ctx, () => tui.requestRender());
 			if (page === "Resume") void sessions.load();
 			const base = () => history[0]?.page ?? page;
 			const browsing = () =>
 				["Resume", "Skills", "Prompts", "Commands", "Extensions"].includes(page) || page.startsWith("group:");
 			function items(): Entry[] {
+				if (page === "Update") return [];
 				if (!browsing()) return (settings ??= settingsPages(pi, ctx, menu, tui, commands)).items(page);
 				const query = search.getValue().trim().toLowerCase();
-				return (page === "Resume" ? sessions.rows() : catalogue(page, commands, menu)).filter((c) =>
+				return (page === "Resume" ? sessions.rows() : catalogue(page, commands)).filter((c) =>
 					(c.name + " " + c.info).toLowerCase().includes(query),
 				);
 			}
@@ -73,6 +76,8 @@ export async function openHome(
 				const [kind, ...rest] = key.split(":");
 				const value = rest.join(":");
 				switch (kind) {
+					case "update":
+						return updates.select(value);
 					case "set": {
 						const [field, n] = rest;
 						pos = ["language", "surface", "layout"].indexOf(field);
@@ -145,6 +150,7 @@ export async function openHome(
 						break;
 					}
 					case "apply": {
+						if (page === "Update") return void updates.start();
 						const item = items()[pos];
 						if (item?.change) item.change(step);
 						else if (item) act(item.action, end);
@@ -153,6 +159,7 @@ export async function openHome(
 				}
 			}
 			function move(delta: number) {
+				if (page === "Update") return updates.scroll(delta);
 				const count = items().length;
 				pos = count ? (pos + delta + count) % count : 0;
 			}
@@ -185,6 +192,10 @@ export async function openHome(
 						while (menu.slots[tab] === "Models") tab = (tab + direction) % 4;
 						act("tab:" + menu.slots[tab], end);
 						return;
+					}
+					if (page === "Update") {
+						if (matchesKey(key, "left")) return updates.select("official");
+						if (matchesKey(key, "right")) return updates.select("extensions");
 					}
 					if (matchesKey(key, "up") || matchesKey(key, "down")) return move(matchesKey(key, "up") ? -1 : 1);
 					if (matchesKey(key, "enter")) return act("apply", end);
@@ -234,7 +245,7 @@ export async function openHome(
 							: sectionTitle(page);
 					const badge = updateCount(menu);
 					const tabs = menu.slots.map(
-						(k) => icons[k] + "  " + title(k) + (k === "Extensions" && badge ? " ↑" + badge : ""),
+						(k) => icons[k] + "  " + title(k) + (k === "Update" && badge ? " ↑" + badge : ""),
 					);
 					if (layout === "center") {
 						p.rule("top");
@@ -259,152 +270,154 @@ export async function openHome(
 								.join(""),
 						);
 					}
-					p.header((icons[base()] ?? "") + "  " + name, history.length > 0);
-					const catalog = browsing(),
-						wide = catalog && page !== "Resume" && p.inner >= 49;
-					if (catalog) {
-						search.focused = true;
-						const scope =
-							page === "Resume"
-								? sessions.all
-									? tr(" 全部目录 ⇄ ", " All folders ⇄ ")
-									: tr(" 当前目录 ⇄ ", " This folder ⇄ ")
-								: "";
-						const available = Math.max(1, p.inner - visibleWidth(scope));
-						p.line(search.render(available)[0], scope ? p.chip("scope", scope, available) : "");
-						p.rule();
-					}
-					const detailRows = catalog && !wide && height - heading >= 14 ? (page === "Resume" ? 2 : 3) : 0;
-					const remaining = Math.max(1, height - heading - p.y - 3 - detailRows);
-					const count = Math.min(remaining, catalog ? 8 : list.length);
-					const stacked = !split && sample.length && p.inner >= 32 && remaining >= count + sample.length + 1;
-					const spaced = !catalog && remaining >= 2 * count - 1 + (stacked ? sample.length + 1 : 0);
-					const separate = !catalog && !spaced && remaining > count && page === "Settings";
-					const start = windowStart(pos, list.length, count);
-					const col = wide ? Math.floor(p.inner * 0.4) : p.inner;
-					const description = current?.info ?? "";
-					const detail =
-						wide && current
-							? [p.hot(current.name), "", ...wrapTextWithAnsi(description, p.inner - col - 4)]
-							: [];
+					if (page === "Update") updates.draw(p, height - heading);
+					else {
+						p.header((icons[base()] ?? "") + "  " + name, history.length > 0);
+						const catalog = browsing(),
+							wide = catalog && page !== "Resume" && p.inner >= 49;
+						if (catalog) {
+							search.focused = true;
+							const scope =
+								page === "Resume"
+									? sessions.all
+										? tr(" 全部目录 ⇄ ", " All folders ⇄ ")
+										: tr(" 当前目录 ⇄ ", " This folder ⇄ ")
+									: "";
+							const available = Math.max(1, p.inner - visibleWidth(scope));
+							p.line(search.render(available)[0], scope ? p.chip("scope", scope, available) : "");
+							p.rule();
+						}
+						const detailRows = catalog && !wide && height - heading >= 14 ? (page === "Resume" ? 2 : 3) : 0;
+						const remaining = Math.max(1, height - heading - p.y - 3 - detailRows);
+						const count = Math.min(remaining, catalog ? 8 : list.length);
+						const stacked =
+							!split && sample.length && p.inner >= 32 && remaining >= count + sample.length + 1;
+						const spaced = !catalog && remaining >= 2 * count - 1 + (stacked ? sample.length + 1 : 0);
+						const separate = !catalog && !spaced && remaining > count && page === "Settings";
+						const start = windowStart(pos, list.length, count);
+						const col = wide ? Math.floor(p.inner * 0.4) : p.inner;
+						const description = current?.info ?? "";
+						const detail =
+							wide && current
+								? [p.hot(current.name), "", ...wrapTextWithAnsi(description, p.inner - col - 4)]
+								: [];
 
-					const bodyStart = p.y;
-					const bodyHeight = Math.max(spaced ? 2 * count - 1 : count, split ? sample.length : 0);
-					const exampleStart = bodyStart + Math.floor((bodyHeight - sample.length) / 2);
-					const exampleRow = () => (split ? p.dim(" │  ") + fit(sample[p.y - exampleStart] ?? "", 32) : "");
-					for (let i = 0; i < count; i++) {
-						const index = start + i,
-							item = list[index],
-							key = "row:" + index;
-						if (spaced && i > 0) p.line("", exampleRow());
-						if (separate && index === 3) p.rule();
-						if (!catalog && item) {
-							const values =
-								item.action === "layout"
-									? w >= 46
-										? layoutNames()
-										: ["A", "B", "C"]
-									: item.action === "language"
-										? ["简体中文", "English"]
-										: item.action === "surface"
-											? [tr("实心", "Solid"), tr("透明", "Transparent")]
-											: [];
-							const size = values.map((v) => visibleWidth(v) + 2).reduce((a, b) => a + b, 0);
-							if (values.length && p.inner > size + visibleWidth(item.name) + 3) {
-								let x = p.inner - size;
-								const chips = values
-									.map((v, j) => {
-										const active = item.action === "layout" ? layouts[j] === prefs.layout : item.tail === v;
-										const k = "set:" + item.action + ":" + j;
-										const token = p.chip(k, " " + v + " ", x, active);
-										x += visibleWidth(token);
-										return token;
-									})
-									.join("");
-								p.hit(key, 0, p.inner - size);
-								p.line(
-									key === hover
-										? theme.fg("syntaxVariable", "  " + item.name)
-										: pos === index
-											? p.hot("› " + item.name)
-											: "  " + item.name,
-									chips,
-								);
-							} else p.row(key, item.name, pos === index, item.tail, exampleRow());
-						} else {
-							if (item) p.hit(key, 0, col);
-							if (current && wide && i === count - 1 && current.action !== "updates") {
-								p.hit("apply", col + 3, p.inner - col - 3);
-								detail[i] = p.hot(
-									page === "Extensions"
-										? tr("查看命令 ›", "View commands ›")
-										: current.action.startsWith("page:")
-											? tr("打开设置 ›", "Open settings ›")
-											: tr("填入输入框 ↵", "Insert command ↵"),
-								);
-							}
+						const bodyStart = p.y;
+						const bodyHeight = Math.max(spaced ? 2 * count - 1 : count, split ? sample.length : 0);
+						const exampleStart = bodyStart + Math.floor((bodyHeight - sample.length) / 2);
+						const exampleRow = () => (split ? p.dim(" │  ") + fit(sample[p.y - exampleStart] ?? "", 32) : "");
+						for (let i = 0; i < count; i++) {
+							const index = start + i,
+								item = list[index],
+								key = "row:" + index;
+							if (spaced && i > 0) p.line("", exampleRow());
+							if (separate && index === 3) p.rule();
+							if (!catalog && item) {
+								const values =
+									item.action === "layout"
+										? w >= 46
+											? layoutNames()
+											: ["A", "B", "C"]
+										: item.action === "language"
+											? ["简体中文", "English"]
+											: item.action === "surface"
+												? [tr("实心", "Solid"), tr("透明", "Transparent")]
+												: [];
+								const size = values.map((v) => visibleWidth(v) + 2).reduce((a, b) => a + b, 0);
+								if (values.length && p.inner > size + visibleWidth(item.name) + 3) {
+									let x = p.inner - size;
+									const chips = values
+										.map((v, j) => {
+											const active = item.action === "layout" ? layouts[j] === prefs.layout : item.tail === v;
+											const k = "set:" + item.action + ":" + j;
+											const token = p.chip(k, " " + v + " ", x, active);
+											x += visibleWidth(token);
+											return token;
+										})
+										.join("");
+									p.hit(key, 0, p.inner - size);
+									p.line(
+										key === hover
+											? theme.fg("syntaxVariable", "  " + item.name)
+											: pos === index
+												? p.hot("› " + item.name)
+												: "  " + item.name,
+										chips,
+									);
+								} else p.row(key, item.name, pos === index, item.tail, exampleRow());
+							} else {
+								if (item) p.hit(key, 0, col);
+								if (current && wide && i === count - 1) {
+									p.hit("apply", col + 3, p.inner - col - 3);
+									detail[i] = p.hot(
+										page === "Extensions"
+											? tr("查看命令 ›", "View commands ›")
+											: current.action.startsWith("page:")
+												? tr("打开设置 ›", "Open settings ›")
+												: tr("填入输入框 ↵", "Insert command ↵"),
+									);
+								}
 
-							const label = item
-								? (index === pos ? "› " : "  ") +
-									(item.action === "updates"
-										? ""
-										: page === "Resume"
+								const label = item
+									? (index === pos ? "› " : "  ") +
+										(page === "Resume"
 											? "  "
 											: page === "Extensions"
 												? "  "
 												: page === "Skills"
 													? "  "
 													: "") +
-									item.name +
-									(item.tail && page !== "Resume" ? " " + item.tail : "")
-								: i === 0
-									? page === "Resume"
-										? sessions.empty()
-										: tr("没有匹配项", "No matches")
-									: "";
-							const text =
-								key === hover
-									? theme.fg("syntaxVariable", theme.bold(label))
-									: index === pos
-										? p.hot(label)
-										: label;
-							if (page === "Resume" && item) p.line(text, p.dim(item.tail ?? ""));
-							else p.line(fit(text, col) + (wide ? p.dim(" │ ") + (detail[i] ?? "") : ""));
+										item.name +
+										(item.tail && page !== "Resume" ? " " + item.tail : "")
+									: i === 0
+										? page === "Resume"
+											? sessions.empty()
+											: tr("没有匹配项", "No matches")
+										: "";
+								const text =
+									key === hover
+										? theme.fg("syntaxVariable", theme.bold(label))
+										: index === pos
+											? p.hot(label)
+											: label;
+								if (page === "Resume" && item) p.line(text, p.dim(item.tail ?? ""));
+								else p.line(fit(text, col) + (wide ? p.dim(" │ ") + (detail[i] ?? "") : ""));
+							}
 						}
+						while (split && p.y < bodyStart + bodyHeight) p.line("", exampleRow());
+						if (stacked) {
+							p.rule();
+							for (const line of sample) p.line(" ".repeat(Math.floor((p.inner - 32) / 2)) + line);
+						}
+						if (detailRows) {
+							p.rule();
+							const desc = wrapTextWithAnsi(description, p.inner);
+							p.line(desc[0]);
+							if (detailRows === 3) p.line(desc[1]);
+						}
+						const action =
+							wide || !catalog || !current
+								? undefined
+								: page === "Resume"
+									? tr(" 恢复 ↵ ", " Resume ↵ ")
+									: page === "Extensions" || current.action.startsWith("page:")
+										? tr(" 打开 › ", " Open › ")
+										: tr(" 填入 ↵ ", " Insert ↵ ");
+						const hint =
+							!catalog && settings?.reload
+								? tr("已保存 · 请 /reload", "Saved · /reload")
+								: list.length > count
+									? pos + 1 + "/" + list.length + "   ↑↓"
+									: page === "Advanced"
+										? "↗ " + tr("独立面板", "Separate panel")
+										: tr("自动保存", "Auto-save");
+						p.finish(
+							(catalog ? (list.length ? pos + 1 + "/" + list.length + "   " : "") : hint + "    ") +
+								"Esc " +
+								(history.length ? tr("返回", "Back") : tr("关闭", "Close")),
+							action,
+						);
 					}
-					while (split && p.y < bodyStart + bodyHeight) p.line("", exampleRow());
-					if (stacked) {
-						p.rule();
-						for (const line of sample) p.line(" ".repeat(Math.floor((p.inner - 32) / 2)) + line);
-					}
-					if (detailRows) {
-						p.rule();
-						const desc = wrapTextWithAnsi(description, p.inner);
-						p.line(desc[0]);
-						if (detailRows === 3) p.line(desc[1]);
-					}
-					const action =
-						wide || !catalog || !current || current.action === "updates"
-							? undefined
-							: page === "Resume"
-								? tr(" 恢复 ↵ ", " Resume ↵ ")
-								: page === "Extensions" || current.action.startsWith("page:")
-									? tr(" 打开 › ", " Open › ")
-									: tr(" 填入 ↵ ", " Insert ↵ ");
-					const hint =
-						!catalog && settings?.reload
-							? tr("已保存 · 请 /reload", "Saved · /reload")
-							: list.length > count
-								? pos + 1 + "/" + list.length + "   ↑↓"
-								: page === "Advanced"
-									? "↗ " + tr("独立面板", "Separate panel")
-									: tr("自动保存", "Auto-save");
-					p.finish(
-						(catalog ? (list.length ? pos + 1 + "/" + list.length + "   " : "") : hint + "    ") +
-							"Esc " +
-							(history.length ? tr("返回", "Back") : tr("关闭", "Close")),
-						action,
-					);
 					const lines: string[] = [],
 						hits: Hit[] = [];
 					const addTab = (i: number, x: number, y: number, span: number) => {
@@ -458,6 +471,7 @@ export async function openHome(
 									height: 32,
 									fresh: false,
 									slots: menu.slots,
+									updates: badge,
 									signature: "",
 									color: prefs.color,
 									terminal: paletteFor(tui),

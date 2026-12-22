@@ -42,7 +42,7 @@ npm run setup
 | 想做什么 | 怎么操作 |
 | --- | --- |
 | 恢复会话 | 点「恢复会话」，Ctrl+A 切换目录范围。重命名或删除用原生 `/resume`。 |
-| 查看更新 | 打开「扩展」查看 Pi 本体和插件更新。「设置 → 通用 → 更新角标」可隐藏数量。 |
+| 查看更新 | 打开「更新」，选「官方」或「扩展」，点击按钮或按 Enter 立即更新。更新本体后重启 Pi，更新扩展后用 `/reload`。 |
 | 收藏回答 | 点消息上的图钉，或用 `/bookmark`。输入 `/bookmarks` 搜索、编辑和移除。 |
 | 看大图 | 点缩略图或输入 `/images`。滚轮缩放，0 适应窗口，1 原尺寸，Esc 退出。 |
 | 换立绘和签名 | 在「首页与外观」调整布局。图片路径和签名列表写进 `~/.pi/agent/pi-skin.json`，见[示例](docs/guide.zh-CN.md)。 |
@@ -56,6 +56,8 @@ npm run setup
 | `git pull --ff-only && npm run deploy` | 验证并替换运行副本，旧版放在 `local/.pi-skin-backups/`。 |
 | `npm run rollback` | 切回最近一次备份，同时保留当前版本。 |
 | `npm run remove-skin` | 恢复被替换的插件和设置，保留后续偏好、会话和立绘。移出的副本保存在 `local/.pi-skin-removed-*`。 |
+
+「官方」执行 `pi update --self`，共用这份安装的实例都会升级。「扩展」执行 `pi update --extensions`，本地 Pi Skin 套件保持不变。原扩展命令列表在「设置 → 高级 → 扩展」。
 
 部署和回滚只换代码。手动加载的旧实例没有安装记录，需手动移除三个路径并恢复原主题和 OpenTUI 的 Header。其他 npm 和 Git 扩展仍用 `pi update --extensions`。运行 `npm run upstream -- --diff` 可查看套件内三个上游发布包的变化，不会自动合并。
 

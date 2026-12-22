@@ -101,6 +101,7 @@ export const tr = (zh: string, en: string) => (prefs.language === "zh" ? zh : en
 const titles: Record<string, string> = {
 	Resume: "恢复会话",
 	Skills: "技能",
+	Update: "更新",
 	Extensions: "扩展",
 	Settings: "设置",
 	Appearance: "外观",

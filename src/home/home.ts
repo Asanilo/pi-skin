@@ -9,20 +9,18 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Menu } from "../settings/settings-pages.ts";
 import { openHome, type Result } from "./home-panel.ts";
-import { updateCount } from "./catalogue.ts";
+import { updateCount } from "./update.ts";
 import { savePreferences, tr } from "../settings/preferences.ts";
 import type { TUI } from "@earendil-works/pi-tui";
 
 type HomeScreen = TUI & { getFocusedComponent?(): { onSubmit?: (text: string) => unknown } | null };
-const defaults = ["Resume", "Skills", "Extensions", "Settings"];
+const defaults = ["Resume", "Skills", "Update", "Settings"];
 const choices = [...defaults, "Commands", "Prompts", "Models"];
 export function homeSlots(value: unknown): string[] {
-	return Array.isArray(value) &&
-		value.length === 4 &&
-		new Set(value).size === 4 &&
-		value.every((key) => choices.includes(key))
-		? [...value]
-		: [...defaults];
+	if (!Array.isArray(value) || value.length !== 4) return [...defaults];
+	// Preserve the position of the old shortcut without rewriting the user's configuration.
+	const slots = value.map((key) => (key === "Extensions" ? "Update" : key));
+	return new Set(slots).size === 4 && slots.every((key) => choices.includes(key)) ? slots : [...defaults];
 }
 
 export function replaceSlot(slots: string[], index: number, next: string) {
@@ -132,7 +130,7 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 		handler: async (_, ctx) => open("Settings", ctx),
 	});
 	// Keep the host's update checks and errors intact. Redirect each successful
-	// notice only while this TUI has a visible Extensions entry.
+	// notice only while this TUI has a visible Update entry.
 	let restore: (() => void) | undefined;
 	return {
 		get slots() {
@@ -166,10 +164,10 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			const proto = InteractiveMode.prototype as unknown as Notices;
 			const packages = proto.showPackageUpdateNotification;
 			const version = proto.showNewVersionNotification;
-			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Extensions");
+			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Update");
 			function onPackages(this: Notices, names: string[]) {
 				if (!canShow(this.ui) || !Array.isArray(names)) return packages.call(this, names);
-				updates.splice(0, updates.length, ...names);
+				updates.splice(0, updates.length, ...new Set(names));
 				this.ui.requestRender();
 			}
 			function onVersion(this: Notices, release: NonNullable<Menu["piUpdate"]>) {

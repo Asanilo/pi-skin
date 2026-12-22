@@ -41,7 +41,7 @@ test("each logo fits full and compact layouts at all sweep positions", (t) => {
 				frame: -1,
 				color: "accent",
 				art: width >= 57 ? art : undefined,
-				slots: ["Resume", "Skills", "Extensions", "Settings"],
+				slots: ["Resume", "Skills", "Update", "Settings"],
 				signature: "Pi",
 			});
 			assert.ok(view.lines.every((l) => visibleWidth(l) <= width));
@@ -132,7 +132,7 @@ test("portrait offsets move its hit area without covering the menu or input", ()
 				width,
 				height,
 				fresh: true,
-				slots: ["Resume", "Skills", "Extensions", "Settings"],
+				slots: ["Resume", "Skills", "Update", "Settings"],
 				color: "accent",
 				frame: -1,
 				signature: "Ready when you are.",
@@ -162,7 +162,7 @@ test("portrait offsets move its hit area without covering the menu or input", ()
 });
 
 test("custom logo and shortcut hits follow visible positions, compress on resize then recover", () => {
-	const slots = ["Resume", "Skills", "Extensions", "Settings"];
+	const slots = ["Resume", "Skills", "Update", "Settings"];
 	const nav = homeNav({ logoX: 4, menuX: 7, logoY: 1, gaps: [4, 0, 2, 3] });
 	const show = (width: number, height: number) =>
 		landing(theme, {

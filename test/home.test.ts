@@ -5,8 +5,8 @@ import { homeMenu, homeSlots, replaceSlot } from "../src/home/home.ts";
 
 test("home has four stable slots; swap existing entries or substitute a new one", () => {
 	const slots = homeSlots(null);
-	assert.deepEqual(slots, ["Resume", "Skills", "Extensions", "Settings"]);
-	assert.deepEqual(replaceSlot(slots, 0, "Settings"), ["Settings", "Skills", "Extensions", "Resume"]);
+	assert.deepEqual(slots, ["Resume", "Skills", "Update", "Settings"]);
+	assert.deepEqual(replaceSlot(slots, 0, "Settings"), ["Settings", "Skills", "Update", "Resume"]);
 	assert.deepEqual(replaceSlot(slots, 2, "Prompts"), ["Resume", "Skills", "Prompts", "Settings"]);
 	assert.deepEqual(homeSlots(["Resume", "Skills", "Skills", "Settings"]), slots);
 	assert.deepEqual(homeSlots(["Resume", "Skills", "Unknown", "Settings"]), slots);
@@ -95,7 +95,7 @@ test("all three layouts switch directly between sections and survive resize", as
 			{ ui: h.ui } as any,
 			pi as any,
 			{ slots: homeSlots(null), choices: [], updates: ["test"], swap() {} },
-			"Extensions",
+			"Update",
 		);
 		h.click("Settings");
 		assert.match(h.lines().join(" "), /Language/);
@@ -216,7 +216,7 @@ test("Resume shares all layouts, filters session names, skips current session an
 	}
 });
 
-test("Pi and package notices share one badge and stay separate in Extensions", async (t) => {
+test("Pi and package notices share one badge and stay separate in Update", async (t) => {
 	const proto = InteractiveMode.prototype as any;
 	const original = proto.showNewVersionNotification;
 	const initial = { ...prefs };
@@ -241,15 +241,15 @@ test("Pi and package notices share one badge and stay separate in Extensions", a
 	prefs.updateBadge = false;
 	assert.equal(menu.count, 0);
 	const h = harness();
-	const panel = menu.open("Extensions", { mode: "tui", hasUI: true, ui: h.ui } as any);
+	const panel = menu.open("Update", { mode: "tui", hasUI: true, ui: h.ui } as any);
 	for (const columns of [112, 43]) {
 		h.terminal.columns = columns;
 		const view = h.lines().join("\n");
-		assert.match(view, /Pi 1\.11\.0/);
+		assert.match(view, /→  1\.11\.0/);
 		assert.match(view, /pi update/);
 		assert.match(view, /pi.dev\/changelog/);
 	}
-	h.key("\x1b[B");
+	h.key("\x1b[C");
 	assert.match(h.lines().join(" "), /pi update --extensions/);
 	h.key("\x1b");
 	await panel;
@@ -264,4 +264,131 @@ test("Pi and package notices share one badge and stay separate in Extensions", a
 	} finally {
 		custom.attach();
 	}
+});
+
+test("existing home layouts retain the position of the renamed Update shortcut", () => {
+	assert.deepEqual(homeSlots(["Models", "Extensions", "Prompts", "Settings"]), [
+		"Models",
+		"Update",
+		"Prompts",
+		"Settings",
+	]);
+	assert.deepEqual(homeSlots(["Settings", "Resume", "Skills", "Models"]), [
+		"Settings",
+		"Resume",
+		"Skills",
+		"Models",
+	]);
+});
+
+test("Update runs one scoped CLI operation at a time, even after closing and reopening", async (t) => {
+	const initial = { ...prefs },
+		offline = process.env.PI_OFFLINE;
+	delete process.env.PI_OFFLINE;
+	Object.assign(prefs, { language: "en", layout: "side" });
+	t.after(() => {
+		Object.assign(prefs, initial);
+		if (offline !== undefined) process.env.PI_OFFLINE = offline;
+	});
+	const menu = {
+		slots: homeSlots(null),
+		choices: [],
+		updates: ["demo-extension"],
+		swap() {},
+		piUpdate: { version: "1.11.0" },
+	};
+	const h = harness();
+	const calls: unknown[][] = [];
+	let complete!: (output: any) => void;
+	const pi = {
+		getCommands: () => [],
+		exec(command: string, args: string[], options: { cwd: string }) {
+			calls.push([command, args, options.cwd]);
+			return new Promise((resolve) => {
+				complete = resolve;
+			});
+		},
+	};
+	const open = () => openHome({ ui: h.ui, cwd: "/fixture" } as any, pi as any, menu, "Update");
+	const settle = async (stdout: string, code = 0, stderr = "") => {
+		complete({ stdout, code, stderr });
+		await new Promise((resolve) => setImmediate(resolve));
+	};
+	let panel = open();
+	h.click("Update now");
+	h.key("\r");
+	assert.match(h.lines().join("\n"), /Updating/);
+	h.key("\x1b");
+	await panel;
+	panel = open();
+	h.click("Extensions");
+	h.key("\r");
+	assert.deepEqual(calls, [["pi", ["update", "--self"], "/fixture"]]);
+	await settle("Updated pi from 1.10.0 to 1.11.0");
+	assert.equal(menu.piUpdate, undefined);
+	assert.deepEqual(menu.updates, ["demo-extension"]);
+	h.click("Official");
+	assert.match(h.lines().join(" "), /Restart Pi/);
+	h.click("Extensions");
+	h.click("Update now");
+	assert.deepEqual(calls[1], ["pi", ["update", "--extensions"], "/fixture"]);
+	await settle("No packages were updated, see the warnings above");
+	assert.match(h.lines().join(" "), /Retry/);
+	assert.deepEqual(menu.updates, ["demo-extension"]);
+	h.click("Retry");
+	await settle("", 1, "network error");
+	assert.match(h.lines().join(" "), /network error/);
+	h.click("Retry");
+	await settle("Updated 1 package:\n  npm:demo-extension 1.0.0 -> 1.0.1");
+	assert.deepEqual(menu.updates, []);
+	assert.match(h.lines().join(" "), /\/reload/);
+	h.key("\x1b");
+	await panel;
+});
+
+test("Update supports both languages, small terminals and offline mode without invoking the CLI", async (t) => {
+	const initial = { ...prefs },
+		offline = process.env.PI_OFFLINE;
+	process.env.PI_OFFLINE = "1";
+	t.after(() => {
+		Object.assign(prefs, initial);
+		if (offline === undefined) delete process.env.PI_OFFLINE;
+		else process.env.PI_OFFLINE = offline;
+	});
+	let invoked = false;
+	for (const layout of ["side", "below", "center"]) {
+		Object.assign(prefs, { language: "zh", layout });
+		const h = harness();
+		const menu = { slots: homeSlots(null), choices: [], updates: ["a", "b"], swap() {} };
+		const panel = openHome(
+			{ ui: h.ui } as any,
+			{
+				getCommands: () => [],
+				exec() {
+					invoked = true;
+				},
+			} as any,
+			menu,
+			"Update",
+		);
+		assert.match(h.lines().join(" "), /pi update --extensions/);
+		h.click("官方");
+		assert.match(h.lines().join(" "), /离线模式/);
+		h.key("\r");
+		h.key("\x1b[C");
+		assert.match(h.lines().join(" "), /pi update --extensions/);
+		for (const [w, r] of [
+			[46, 26],
+			[80, 28],
+			[36, 22],
+			[122, 44],
+		]) {
+			h.terminal.columns = w;
+			h.terminal.rows = r;
+			h.lines();
+		}
+		h.key("\x1b");
+		await panel;
+	}
+	assert.equal(invoked, false);
 });

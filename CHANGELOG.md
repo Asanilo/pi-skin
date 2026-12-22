@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Show Pi and package updates together under Extensions. Keep native notifications when the shortcut is absent.
+- Replace the Extensions shortcut with Update. Run Pi and package updates separately and keep the extension browser in Settings → Advanced.
 - Support Pi 1.11.0 alongside 1.10.0, including plain file completions, clickable Markdown file links and the host's Show link URLs setting.
 - Adopt [Better Render 0.6.1](https://github.com/JeffeyChou/pi-better-render/pull/17) for formula copying with Tidy. Selections with missing or reordered cells keep their original text, and unknown images keep all their rows. Clicking a formula still opens the image viewer.
 
