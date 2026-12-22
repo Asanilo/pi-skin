@@ -365,7 +365,7 @@ test("home layout preview moves the logo and menu together or separately, and sa
 					fresh: true,
 					frame: -1,
 					color: "accent",
-					slots: menu.slots,
+					slots: [...menu.slots, "Exit"],
 					signature: "Hello",
 				});
 				latest = view.nav;
@@ -385,7 +385,7 @@ test("home layout preview moves the logo and menu together or separately, and sa
 	h.click("2–3");
 	h.click("+");
 	h.lines();
-	assert.deepEqual(latest, { logoX: 1, menuX: 0, logoY: -1, gaps: [3, 1, 2, 1] });
+	assert.deepEqual(latest, { logoX: 1, menuX: 0, logoY: -1, gaps: [3, 1, 2, 1, 1] });
 	h.click("Save");
 	await settle();
 	const stored = JSON.parse(readFileSync(join(ctx.cwd, "pi-skin.json"), "utf8"));
@@ -396,7 +396,7 @@ test("home layout preview moves the logo and menu together or separately, and sa
 	h.click("All items");
 	h.click("+");
 	h.lines();
-	assert.deepEqual(latest.gaps, [3, 2, 2, 2]);
+	assert.deepEqual(latest.gaps, [3, 2, 2, 2, 2]);
 	h.key("0");
 	h.lines();
 	assert.deepEqual(latest, homeNav());

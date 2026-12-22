@@ -9,17 +9,17 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Menu } from "../settings/settings-pages.ts";
 import { openHome, type Result } from "./home-panel.ts";
-import { updateCount } from "./update.ts";
+import { updateCount, updateRunning } from "./update.ts";
 import { savePreferences, tr } from "../settings/preferences.ts";
 import type { TUI } from "@earendil-works/pi-tui";
 
 type HomeScreen = TUI & { getFocusedComponent?(): { onSubmit?: (text: string) => unknown } | null };
-const defaults = ["Resume", "Skills", "Update", "Settings"];
+const defaults = ["Resume", "Skills", "Extensions", "Settings"];
 const choices = [...defaults, "Commands", "Prompts", "Models"];
 export function homeSlots(value: unknown): string[] {
 	if (!Array.isArray(value) || value.length !== 4) return [...defaults];
 	// Preserve the position of the old shortcut without rewriting the user's configuration.
-	const slots = value.map((key) => (key === "Extensions" ? "Update" : key));
+	const slots = value.map((key) => (key === "Update" ? "Extensions" : key));
 	return new Set(slots).size === 4 && slots.every((key) => choices.includes(key)) ? slots : [...defaults];
 }
 
@@ -106,6 +106,17 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 	}
 	async function open(key: string, ctx: ExtensionContext) {
 		if (busy || !ctx.hasUI || ctx.mode !== "tui") return;
+		if (key === "Exit") {
+			if (updateRunning(menu) || !ctx.isIdle() || ctx.hasPendingMessages() || ctx.ui.getEditorText()) {
+				ctx.ui.notify(
+					tr("请先处理草稿或等待任务结束", "Finish your draft or wait for the current task"),
+					"info",
+				);
+				return;
+			}
+			ctx.shutdown();
+			return;
+		}
 		busy = true;
 		screen?.requestRender?.();
 		let result: Result | undefined;
@@ -130,7 +141,7 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 		handler: async (_, ctx) => open("Settings", ctx),
 	});
 	// Keep the host's update checks and errors intact. Redirect each successful
-	// notice only while this TUI has a visible Update entry.
+	// notice only while this TUI has a visible Extensions entry.
 	let restore: (() => void) | undefined;
 	return {
 		get slots() {
@@ -164,7 +175,7 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			const proto = InteractiveMode.prototype as unknown as Notices;
 			const packages = proto.showPackageUpdateNotification;
 			const version = proto.showNewVersionNotification;
-			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Update");
+			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Extensions");
 			function onPackages(this: Notices, names: string[]) {
 				if (!canShow(this.ui) || !Array.isArray(names)) return packages.call(this, names);
 				updates.splice(0, updates.length, ...new Set(names));

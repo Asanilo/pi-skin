@@ -48,7 +48,7 @@ test("pixel animation and its character fallback keep the same footprint and cli
 				width: 114,
 				height: 36,
 				fresh: true,
-				slots: ["Resume", "Skills", "Update", "Settings"],
+				slots: ["Resume", "Skills", "Extensions", "Settings", "Exit"],
 				color: "accent",
 				signature: "Hi",
 				frame: -1,

@@ -42,14 +42,14 @@ export async function openHome(
 		showPanel<Action>(ctx, false, (tui, theme) => {
 			let settings: ReturnType<typeof settingsPages> | undefined;
 			const pins = commands.some((c) => c.name === "bookmarks");
-			const updates = updateView(menu, pi, ctx.cwd, () => tui.requestRender());
+			const updates = updateView(menu, pi, ctx, () => tui.requestRender());
 			const sessions = sessionBrowser(ctx, () => tui.requestRender());
 			if (page === "Resume") void sessions.load();
 			const base = () => history[0]?.page ?? page;
 			const browsing = () =>
-				["Resume", "Skills", "Prompts", "Commands", "Extensions"].includes(page) || page.startsWith("group:");
+				["Resume", "Skills", "Prompts", "Commands", "Installed"].includes(page) || page.startsWith("group:");
 			function items(): Entry[] {
-				if (page === "Update") return [];
+				if (page === "Extensions") return [];
 				if (!browsing()) return (settings ??= settingsPages(pi, ctx, menu, tui, commands)).items(page);
 				const query = search.getValue().trim().toLowerCase();
 				return (page === "Resume" ? sessions.rows() : catalogue(page, commands)).filter((c) =>
@@ -76,6 +76,12 @@ export async function openHome(
 				const [kind, ...rest] = key.split(":");
 				const value = rest.join(":");
 				switch (kind) {
+					case "check":
+						return void updates.check();
+					case "install":
+						return void updates.install();
+					case "package":
+						return updates.pick(Number(value));
 					case "update":
 						return updates.select(value);
 					case "set": {
@@ -150,7 +156,7 @@ export async function openHome(
 						break;
 					}
 					case "apply": {
-						if (page === "Update") return void updates.start();
+						if (page === "Extensions") return void updates.check();
 						const item = items()[pos];
 						if (item?.change) item.change(step);
 						else if (item) act(item.action, end);
@@ -159,7 +165,7 @@ export async function openHome(
 				}
 			}
 			function move(delta: number) {
-				if (page === "Update") return updates.scroll(delta);
+				if (page === "Extensions") return updates.scroll(delta);
 				const count = items().length;
 				pos = count ? (pos + delta + count) % count : 0;
 			}
@@ -193,7 +199,9 @@ export async function openHome(
 						act("tab:" + menu.slots[tab], end);
 						return;
 					}
-					if (page === "Update") {
+					if (page === "Extensions") {
+						if (matchesKey(key, "u")) return void updates.install();
+						if (matchesKey(key, "c")) return void updates.check();
 						if (matchesKey(key, "left")) return updates.select("official");
 						if (matchesKey(key, "right")) return updates.select("extensions");
 					}
@@ -245,11 +253,11 @@ export async function openHome(
 							: sectionTitle(page);
 					const badge = updateCount(menu);
 					const tabs = menu.slots.map(
-						(k) => icons[k] + "  " + title(k) + (k === "Update" && badge ? " ↑" + badge : ""),
+						(k) => icons[k] + "  " + title(k) + (k === "Extensions" && badge ? " ↑" + badge : ""),
 					);
 					if (layout === "center") {
 						p.rule("top");
-						const cell = Math.floor(p.inner / 4);
+						const cell = Math.floor(p.inner / menu.slots.length);
 						p.line(
 							tabs
 								.map((s, i) =>
@@ -270,7 +278,7 @@ export async function openHome(
 								.join(""),
 						);
 					}
-					if (page === "Update") updates.draw(p, height - heading);
+					if (page === "Extensions") updates.draw(p, height - heading);
 					else {
 						p.header((icons[base()] ?? "") + "  " + name, history.length > 0);
 						const catalog = browsing(),
@@ -350,7 +358,7 @@ export async function openHome(
 								if (current && wide && i === count - 1) {
 									p.hit("apply", col + 3, p.inner - col - 3);
 									detail[i] = p.hot(
-										page === "Extensions"
+										page === "Installed"
 											? tr("查看命令 ›", "View commands ›")
 											: current.action.startsWith("page:")
 												? tr("打开设置 ›", "Open settings ›")
@@ -362,7 +370,7 @@ export async function openHome(
 									? (index === pos ? "› " : "  ") +
 										(page === "Resume"
 											? "  "
-											: page === "Extensions"
+											: page === "Installed"
 												? "  "
 												: page === "Skills"
 													? "  "
@@ -400,7 +408,7 @@ export async function openHome(
 								? undefined
 								: page === "Resume"
 									? tr(" 恢复 ↵ ", " Resume ↵ ")
-									: page === "Extensions" || current.action.startsWith("page:")
+									: page === "Installed" || current.action.startsWith("page:")
 										? tr(" 打开 › ", " Open › ")
 										: tr(" 填入 ↵ ", " Insert ↵ ");
 						const hint =

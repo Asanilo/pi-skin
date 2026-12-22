@@ -24,7 +24,7 @@ function friendly(c: Command) {
 	);
 }
 export function catalogue(key: string, commands: Command[]): Entry[] {
-	if (key === "Extensions") {
+	if (key === "Installed") {
 		const groups = new Map<string, Command[]>();
 		for (const c of commands.filter((c) => c.source === "extension")) {
 			const name = friendly(c);

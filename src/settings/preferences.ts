@@ -20,7 +20,7 @@ export function placement(data: Partial<Placement>): Placement {
 	};
 }
 // Offsets are relative to the automatic layout. Gaps count empty rows
-// before each of the four shortcuts, including the gap below the logo.
+// before the four shortcuts and Exit, including the gap below the logo.
 export type HomeNav = { logoX: number; menuX: number; logoY: number; gaps: number[] };
 export function homeNav(data?: Partial<HomeNav>): HomeNav {
 	const int = (v: unknown, min: number, max: number, fallback = 0) =>
@@ -29,7 +29,7 @@ export function homeNav(data?: Partial<HomeNav>): HomeNav {
 		logoX: int(data?.logoX, -240, 240),
 		menuX: int(data?.menuX, -240, 240),
 		logoY: int(data?.logoY, -80, 80),
-		gaps: [2, 1, 1, 1].map((n, i) => int(data?.gaps?.[i], 0, i ? 8 : 16, n)),
+		gaps: [2, 1, 1, 1, 1].map((n, i) => int(data?.gaps?.[i], 0, i ? 8 : 16, n)),
 	};
 }
 export type Preferences = Placement & {
@@ -101,7 +101,8 @@ export const tr = (zh: string, en: string) => (prefs.language === "zh" ? zh : en
 const titles: Record<string, string> = {
 	Resume: "恢复会话",
 	Skills: "技能",
-	Update: "更新",
+	Exit: "退出",
+	Installed: "扩展命令",
 	Extensions: "扩展",
 	Settings: "设置",
 	Appearance: "外观",

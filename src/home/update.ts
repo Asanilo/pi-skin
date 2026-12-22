@@ -1,4 +1,4 @@
-import { VERSION, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { VERSION, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
 	getCapabilities,
 	hyperlink,
@@ -8,14 +8,26 @@ import {
 } from "@earendil-works/pi-tui";
 import { clean, prefs, tr } from "../settings/preferences.ts";
 import type { Menu } from "../settings/settings-pages.ts";
-import type { Panel } from "../ui/picker.ts";
+import { windowStart, type Panel } from "../ui/picker.ts";
 import { supportedPi } from "../integrations/pi.ts";
+
+import { checkPi, packages, packageTargets, type PackageTarget } from "./update-sources.ts";
 
 type Scope = "official" | "extensions";
 type Result = { kind: "latest" | "updated" | "failed"; detail: string };
-type Progress = { running?: Scope; official?: Result; extensions?: Result };
+type Progress = {
+	running?: { scope: Scope; checking: boolean };
+	official?: Result;
+	extensions?: Result;
+	checked?: boolean;
+	selected?: string;
+};
 // Keep the running operation when its panel closes, without keeping the panel alive.
 const progress = new WeakMap<Menu, Progress>();
+
+export function updateRunning(menu: Menu) {
+	return !!progress.get(menu)?.running;
+}
 
 export function updateCount(menu: Menu) {
 	return prefs.updateBadge ? menu.updates.length + Number(!!menu.piUpdate) : 0;
@@ -27,23 +39,26 @@ function output(text: string) {
 
 // Both CLI commands may exit successfully after skipping an update. Only clear
 // the badge on an explicit success or an up-to-date report.
-async function run(pi: ExtensionAPI, scope: Scope, cwd: string): Promise<Result> {
-	const flag = scope === "official" ? "--self" : "--extensions";
-	const response = await pi.exec("pi", ["update", flag], { cwd, timeout: 300000, maxBuffer: 1024 * 1024 });
+async function run(pi: ExtensionAPI, target: "official" | PackageTarget, cwd: string): Promise<Result> {
+	const flags = target === "official" ? ["--self"] : ["--extension", target.source];
+	const response = await pi.exec("pi", ["update", ...flags], {
+		cwd,
+		timeout: 300000,
+		maxBuffer: 1024 * 1024,
+	});
 	const lines = output(response.stdout);
 	const errors = output(response.stderr);
 	if (response.code === 0 && !response.killed && !response.truncated) {
-		const ok = scope === "official" ? /^Updated pi from .+ to / : /^Updated \d+ packages?:$/;
+		const ok = target === "official" ? /^Updated pi from .+ to / : /^Updated \d+ packages?:$/;
 		const at = lines.findLastIndex((line) => ok.test(line));
-		if (scope === "extensions" && at >= 0) {
+		if (target !== "official" && at >= 0) {
 			const warnings = lines.filter((line) =>
 				/registry reports|Could not remove all untracked files/.test(line),
 			);
 			if (warnings.length) return { kind: "failed", detail: [...warnings, ...lines.slice(at)].join("\n") };
 		}
 		if (at >= 0) return { kind: "updated", detail: lines.slice(at).join("\n") };
-		if (/^(pi is|Packages are) already up to date/.test(lines.at(-1) ?? ""))
-			return { kind: "latest", detail: "" };
+		if (/^.+ is already up to date/.test(lines.at(-1) ?? "")) return { kind: "latest", detail: "" };
 	}
 	return {
 		kind: "failed",
@@ -53,31 +68,86 @@ async function run(pi: ExtensionAPI, scope: Scope, cwd: string): Promise<Result>
 	};
 }
 
-export function updateView(menu: Menu, pi: ExtensionAPI, cwd: string, refresh: () => void) {
+export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, refresh: () => void) {
 	const state = progress.get(menu) ?? {};
 	progress.set(menu, state);
-	let scope: Scope = state.running ?? (!menu.piUpdate && menu.updates.length ? "extensions" : "official");
+	let scope: Scope =
+		state.running?.scope ?? (menu.piUpdate && !menu.updates.length ? "official" : "extensions");
 	let offset = 0;
+	let list: PackageTarget[] | undefined;
 	const offline = /^(1|yes|true)$/i.test(process.env.PI_OFFLINE ?? "");
-	const enabled = () => !offline && !state.running && state[scope]?.kind !== "updated";
-	async function start() {
-		if (!enabled()) return;
-		const target = scope;
+	const available = () => {
+		if (!list) {
+			try {
+				list = packageTargets(packages(ctx).listConfiguredPackages());
+			} catch (error) {
+				list = [];
+				state.extensions = { kind: "failed", detail: clean(String(error)) };
+			}
+			if (!list.some((p) => p.source === state.selected))
+				state.selected = (list.find((p) => menu.updates.includes(p.name)) ?? list[0])?.source;
+		}
+		return list;
+	};
+	const target = () => available().find((p) => p.source === state.selected);
+	const enabled = () =>
+		!offline && !state.running && !(scope === "official" && state.official?.kind === "updated");
+	function installable() {
+		if (!enabled()) return false;
+		if (scope === "official") return !!menu.piUpdate;
+		const pkg = target();
+		return !!pkg && !pkg.pinned && menu.updates.includes(pkg.name);
+	}
+
+	async function perform(checking: boolean) {
+		if (checking ? !enabled() : !installable()) return;
+		const tab = scope;
+		const item = tab === "extensions" ? target() : "official";
 		offset = 0;
-		state.running = target;
-		delete state[target];
+		state.running = { scope: tab, checking };
+		delete state[tab];
 		try {
-			const result = await run(pi, target, cwd);
-			state[target] = result;
-			if (result.kind !== "failed") {
-				if (target === "official") delete menu.piUpdate;
-				else menu.updates.length = 0;
+			if (checking) {
+				if (tab === "official") {
+					menu.piUpdate = await checkPi();
+					if (!menu.piUpdate) state.official = { kind: "latest", detail: "" };
+				} else {
+					const manager = packages(ctx);
+					const pending = await manager.checkForAvailableUpdates();
+					list = packageTargets(manager.listConfiguredPackages());
+					for (const entry of pending) {
+						const pkg = list.find((p) => p.source === entry.source);
+						if (pkg) pkg.name = clean(entry.displayName);
+					}
+					menu.updates.splice(0, menu.updates.length, ...new Set(pending.map((p) => clean(p.displayName))));
+					state.selected = (list.find((p) => menu.updates.includes(p.name)) ?? list[0])?.source;
+					state.checked = true;
+				}
+			} else if (item) {
+				const result = await run(pi, item, ctx.cwd);
+				state[tab] = result;
+				if (result.kind !== "failed") {
+					if (item !== "official") {
+						const index = menu.updates.indexOf(item.name);
+						if (index >= 0) menu.updates.splice(index, 1);
+						list = undefined;
+					} else delete menu.piUpdate;
+				}
 			}
 		} catch (error) {
-			state[target] = { kind: "failed", detail: clean(String(error)) };
+			state[tab] = { kind: "failed", detail: clean(String(error)) };
 		} finally {
 			delete state.running;
 			refresh();
+		}
+	}
+
+	function pick(index: number) {
+		if (scope !== "extensions" || state.running) return;
+		const item = available()[index];
+		if (item) {
+			state.selected = item.source;
+			delete state.extensions;
 		}
 	}
 	return {
@@ -87,89 +157,123 @@ export function updateView(menu: Menu, pi: ExtensionAPI, cwd: string, refresh: (
 				offset = 0;
 			}
 		},
+		pick,
 		scroll(delta: number) {
-			offset = Math.max(0, offset + delta);
+			if (scope === "official") offset = Math.max(0, offset + delta);
+			else {
+				const items = available();
+				pick(
+					Math.max(
+						0,
+						Math.min(items.length - 1, items.findIndex((p) => p.source === state.selected) + delta),
+					),
+				);
+			}
 		},
-		start,
+		check: () => perform(true),
+		install: () => perform(false),
 		draw(p: Panel, height: number) {
 			const official = scope === "official";
+			const compact = p.inner < 46;
 			const result = state[scope];
-			const busy = state.running === scope;
 			const release = menu.piUpdate;
 			const count = menu.updates.length;
-			const compact = p.inner < 39;
-			const gap = compact ? " │ " : "   │   ";
-			const tab = (id: Scope, label: string, n: number, x: number) => {
-				const text = label + (n && p.inner >= 30 ? " ↑" + n : "");
-				return p.chip("update:" + id, text, x, scope === id);
-			};
 			p.rule(p.y ? "mid" : "top");
-			const first = tab("official", (compact ? "" : "π  ") + tr("官方", "Official"), Number(!!release), 0);
-			const second = tab(
-				"extensions",
-				(compact ? "" : "  ") + tr("扩展", "Extensions"),
-				count,
-				visibleWidth(first) + visibleWidth(gap),
-			);
-			p.line(first + p.dim(gap) + second, p.chip("close", "  ", p.inner - 3));
-			p.rule();
-
-			const rows: string[] = [];
-			const add = (s: string) => rows.push(...wrapTextWithAnsi(s, p.inner));
-			if (official) {
-				add(
-					p.hot("Pi " + VERSION) + (release ? "  →  " + p.theme.fg("success", clean(release.version)) : ""),
+			let head = "";
+			for (const [id, label, n] of [
+				["update:official", tr("官方", "Official"), Number(!!release)],
+				["update:extensions", tr("扩展", "Packages"), count],
+				["page:Installed", tr("命令 ›", "Commands ›"), 0],
+			] as const) {
+				if (head) head += p.dim(compact ? "  " : "   │   ");
+				const name =
+					p.inner < 35
+						? id === "page:Installed"
+							? ""
+							: id === "update:official"
+								? "Pi"
+								: tr("扩展", "Pkgs")
+						: label;
+				head += p.chip(
+					id,
+					name + (n && p.inner >= 28 ? " ↑" + n : ""),
+					visibleWidth(head),
+					id === "update:" + scope,
 				);
-				add(
-					p.dim(tr("共用此安装的 Pi 实例都会升级", "Applies to all profiles sharing this Pi installation")),
-				);
-				if (release && !supportedPi.split(" || ").includes(release.version))
-					add(
-						p.theme.fg(
-							"warning",
-							tr("此版本尚未通过皮肤兼容测试", "Skin compatibility untested for this version"),
-						),
-					);
-			} else {
-				add(p.hot(tr("npm 和 Git 扩展", "npm & Git extensions")));
-				add(p.dim(tr("本地 Pi Skin 套件保持不变", "Local Pi Skin packages stay unchanged")));
 			}
-			if (offline) add(p.dim(tr("离线模式", "Offline mode")));
-			else if (busy) add(p.hot(tr("正在更新…", "Updating…")));
-			else if (state.running) add(p.dim(tr("另一项正在更新…", "Other update in progress…")));
-			else if (result) {
-				const status =
-					result.kind === "latest"
-						? tr("已是最新版本", "Up to date")
-						: result.kind === "failed"
-							? tr("更新未完成", "Update incomplete")
-							: official
+			p.line(head, p.chip("close", "  ", p.inner - 3));
+			p.rule();
+			const status = offline
+				? tr("离线模式", "Offline mode")
+				: state.running
+					? state.running.checking
+						? tr("检查中…", "Checking…")
+						: tr("更新中…", "Updating…")
+					: result?.kind === "failed"
+						? result.detail
+						: result?.kind === "updated"
+							? official
 								? tr("已更新，重启 Pi 生效", "Updated · Restart Pi")
-								: tr("已更新，输入 /reload 生效", "Updated · Run /reload");
-				add(p.theme.fg(result.kind === "failed" ? "error" : "success", status));
-				if (result.detail) add(result.detail);
-			} else if (official ? !release : !count) add(p.dim(tr("暂无更新通知", "No update notice")));
+								: tr("已更新，输入 /reload 生效", "Updated · Run /reload")
+							: result?.kind === "latest"
+								? tr("已是最新版本", "Up to date")
+								: official
+									? release && !supportedPi.split(" || ").includes(release.version)
+										? tr("此版本尚未通过皮肤兼容测试", "Skin compatibility untested")
+										: tr("共用此安装的所有实例", "Shared Pi installation")
+									: count
+										? tr(
+												`${count} 个可用更新`,
+												count === 1 ? "1 update available" : `${count} updates available`,
+											)
+										: state.checked
+											? tr("未发现更新", "No updates reported")
+											: tr("选择扩展，单独更新", "Select a package to update");
+			const size = Math.min(
+				official ? 5 : Math.max(4, Math.min(8, available().length)),
+				Math.max(1, height - p.y - 4),
+			);
 			if (official) {
 				const url = "https://pi.dev/changelog";
-				add(p.dim(getCapabilities().hyperlinks ? hyperlink(url, url) : url));
-				if (release?.note) add(clean(release.note));
-			} else for (const name of menu.updates) add("↑  " + clean(name));
-
-			const size = Math.min(Math.max(5, rows.length), 8, Math.max(1, height - p.y - 4));
-			offset = Math.min(offset, Math.max(0, rows.length - size));
-			for (let i = 0; i < size; i++) p.line(rows[offset + i]);
-			const command = official ? "pi update --self" : "pi update --extensions";
-			p.line(p.dim(command), rows.length > size ? p.dim(`${offset + 1}/${rows.length - size + 1} ↑↓`) : "");
-			const button =
-				result?.kind === "failed"
-					? tr(" 重试 ↵ ", " Retry ↵ ")
-					: (official ? !!release : !!count)
-						? tr(" 立即更新 ↵ ", " Update now ↵ ")
-						: tr(" 检查并更新 ↵ ", " Check & update ↵ ");
-			p.finish(
-				compact ? "← →   Esc" : tr("← → 切换   Esc 关闭", "← → Switch   Esc Close"),
-				enabled() ? button : undefined,
+				const lines = [
+					p.hot("Pi " + VERSION) + (release ? "  →  " + p.theme.fg("success", release.version) : ""),
+					p.dim(getCapabilities().hyperlinks ? hyperlink(url, url) : url),
+					...wrapTextWithAnsi(clean(release?.note ?? result?.detail ?? ""), p.inner),
+				];
+				offset = Math.min(offset, Math.max(0, lines.length - size));
+				for (let i = 0; i < size; i++) p.line(lines[offset + i]);
+			} else {
+				const entries = available();
+				const selected = entries.findIndex((p) => p.source === state.selected);
+				const start = windowStart(selected, entries.length, size);
+				for (let i = start; i < start + size; i++) {
+					const item = entries[i];
+					if (item)
+						p.row(
+							"package:" + i,
+							item.name,
+							i === selected,
+							[item.version, item.pinned ? tr("固定", "Pinned") : menu.updates.includes(item.name) ? "↑" : ""]
+								.filter(Boolean)
+								.join("  "),
+						);
+					else p.line(i === 0 ? p.dim(tr("没有 npm 或 Git 扩展", "No npm or Git packages")) : "");
+				}
+			}
+			p.line(result?.kind === "failed" ? p.theme.fg("error", status) : p.dim(status));
+			p.rule();
+			const check = tr("检查", "Check") + (compact ? "" : " ↵");
+			const update = tr("更新", "Update") + (compact ? "" : " U");
+			const action = (id: string, label: string, x: number, on: boolean) =>
+				on ? p.chip(id, label, x, true) : p.dim(label);
+			const x = p.inner - visibleWidth(check + update) - 3;
+			p.line(
+				p.dim(compact ? "← →" : "← →   ↑ ↓   Esc"),
+				action("check", check, x, enabled()) +
+					p.dim(" │ ") +
+					action("install", update, p.inner - visibleWidth(update), installable()),
 			);
+			p.rule("bottom");
 		},
 	};
 }

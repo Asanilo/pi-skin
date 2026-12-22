@@ -161,7 +161,8 @@ export async function adjustNav(
 	let room: NavView["room"] | undefined;
 	const targets = ["both", "logo", "menu", "gap"] as const;
 	let target: (typeof targets)[number] = "both";
-	// Index 0 is the logo gap. Index 4 adjusts all three menu intervals together.
+	// The last control changes every interval except the logo gap.
+	const all = draft.gaps.length;
 	let gap = 0;
 	await showPanel<void>(
 		ctx,
@@ -198,10 +199,10 @@ export async function adjustNav(
 				const horizontal = key === "left" || key === "right";
 				if (target === "gap") {
 					if (horizontal) {
-						gap = (gap + delta + 5) % 5;
+						gap = (gap + delta + all + 1) % (all + 1);
 						return;
 					}
-					if (gap === 4) draft.gaps.fill(shown.gaps[1] + delta, 1);
+					if (gap === all) draft.gaps.fill(shown.gaps[1] + delta, 1);
 					else draft.gaps[gap] = shown.gaps[gap] + delta;
 				} else if (horizontal) {
 					if (target !== "menu") draft.logoX = shown.logoX + delta;
@@ -268,16 +269,16 @@ export async function adjustNav(
 					const buttons: Button[] = [];
 					if (target === "gap") {
 						const labels =
-							width < 33
-								? ["Pi", "1", "2", "3", "*"]
+							width < 42
+								? ["Pi", "1", "2", "3", "4", "*"]
 								: compact
-									? ["Pi", "1–2", "2–3", "3–4", tr("全", "All")]
-									: ["Logo↕", "1–2", "2–3", "3–4", tr("全部入口", "All items")];
+									? ["Pi", "1–2", "2–3", "3–4", "4–5", tr("全", "All")]
+									: ["Logo↕", "1–2", "2–3", "3–4", "4–5", tr("全部入口", "All items")];
 						labels.forEach((label, i) =>
 							buttons.push(["gap:" + i, (gap === i ? "›" : " ") + label, gap === i]),
 						);
 						const value =
-							gap < 4 ? shown.gaps[gap] : new Set(shown.gaps.slice(1)).size === 1 ? shown.gaps[1] : "…";
+							gap < all ? shown.gaps[gap] : new Set(shown.gaps.slice(1)).size === 1 ? shown.gaps[1] : "…";
 						buttons.push(["-", "−"], ["", String(value) + (compact ? "" : tr(" 行", " rows"))], ["+", "+"]);
 					} else {
 						const x = target === "menu" ? shown.menuX : shown.logoX;

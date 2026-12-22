@@ -273,7 +273,7 @@ export function settingsPages(
 			case "Advanced":
 				return [
 					more(tr("Pi 原生设置", "Pi settings"), "settings"),
-					row("  " + title("Extensions"), "page:Extensions"),
+					row("  " + title("Extensions"), "page:Installed"),
 					...(tidy ? tidyRows(fields.Advanced) : []),
 					...["open-tui", "better-render", "tidy"].filter(has).map((c) => more(c, c)),
 				];

@@ -4,11 +4,11 @@
 
 A customizable home screen and reading tools for the [Pi coding agent](https://github.com/earendil-works/pi). Start typing to open a new conversation, jump back into a project, or click the fox.
 
-![Pi Skin running in Kitty with the pixel fox, four shortcuts and a clickable model bar](docs/home.png)
+![Pi Skin running in Kitty with the pixel fox, five home actions and a clickable model bar](docs/home.png)
 
 ## What changes
 
-- **Home** — Pick four shortcuts, adjust the logo and spacing, or bring your own portrait. The fox falls back to terminal characters without graphics support.
+- **Home** — Pick four shortcuts above the fixed Exit button, adjust the logo and spacing, or bring your own portrait. The fox falls back to terminal characters without graphics support.
 - **Conversations** — Pin messages and search across branches of the current session. Copy the original LaTeX from rendered equations. Zoom and pan local images without leaving Pi.
 - **Controls** — Change the provider, model and thinking level from the footer. Choose English or Simplified Chinese for the custom panels, then place them in the center, below the artwork or to its right.
 
@@ -42,7 +42,7 @@ Setup tests the committed code, installs a runtime copy under `~/.pi/agent/local
 | Action | How |
 | --- | --- |
 | Find a conversation | Choose Resume. Ctrl+A changes the directory scope. Use Pi's native `/resume` for renaming or deletion. |
-| Check for updates | Open Update and choose Official or Extensions. Click Update now or press Enter to run the selected update immediately. Restart Pi after a core update or use `/reload` after extension updates. |
+| Check for updates | Open Extensions → Official or Packages. Check (Enter) looks for updates. Select one available package and click Update (U) to install it. Restart Pi after a core update or use `/reload` after extension updates. |
 | Keep an answer | Click the pin on a message or use `/bookmark`. Open `/bookmarks` to search, edit or remove labels. |
 | Read an image | Click a thumbnail or run `/images`. Scroll to zoom, press 0 to fit, 1 for actual size, Esc to close. |
 | Tune the layout | Open Settings → Home & appearance. Switch the panel layout, color source, portrait and shortcuts. |
@@ -58,7 +58,7 @@ Run from the clean clone with Pi closed. Each command accepts `-- --dry-run`. Re
 | `npm run rollback` | Switch to the most recent backup, preserving the current code as another backup. |
 | `npm run remove-skin` | Undo setup, restore replaced package entries and keep later preferences, artwork, sessions and backups. The removed copy goes to `local/.pi-skin-removed-*`. |
 
-Official runs `pi update --self` for every profile sharing that installation. Extensions runs `pi update --extensions`, leaving this local suite unchanged. Find extension commands under Settings → Advanced → Extensions.
+Official runs `pi update --self` for every profile sharing that installation. Packages runs `pi update --extension <source>` for the selected package only. Local copies and pinned versions stay unchanged. Find extension commands in Extensions → Commands or Settings → Advanced → Extensions.
 
 Deploy and rollback leave configuration alone. Manually registered checkouts have no setup receipt. Remove their three package paths manually and restore the previous theme and OpenTUI header. Pi's `pi update --extensions` still handles other npm and Git extensions. Use `npm run upstream -- --diff` to compare the three bundled baselines with npm without applying changes.
 

@@ -6,7 +6,7 @@ import { landing, hitAt } from "../src/home/landing.ts";
 import { moonLake } from "../src/home/scenery.ts";
 
 const theme = loadThemeFromPath("themes/pi-slate.json", "truecolor");
-const slots = ["Resume", "Skills", "Update", "Settings"];
+const slots = ["Resume", "Skills", "Extensions", "Settings", "Exit"];
 const base = { slots, signature: "风吹过山谷", fresh: true, frame: -1, color: "accent" as const };
 const scene = { width: 36, image: false, lines: moonLake(theme) };
 
@@ -14,7 +14,7 @@ test("landing balances the artwork and spaced menu above the editor", () => {
 	const {lines, hits} = landing(theme, {...base, width:112, height:36, art:scene});
 	assert.equal(lines.findIndex(l => l.trim().length > 0), 5);
 	const entries = hits.filter(h => slots.includes(h.key));
-	assert.deepEqual(entries.map(e => e.y), [13,15,17,19]);
+	assert.deepEqual(entries.map(e => e.y), [13,15,17,19,21]);
 	for (const hit of entries) {
 		const plain = stripTerminalSequences(lines[hit.y]);
 		assert.equal(visibleWidth(plain.slice(0, plain.indexOf(hit.key))), hit.x + 3);
@@ -36,11 +36,11 @@ test("Kitty portrait keeps all rows and controls aligned even with a tall image"
 	assert.equal(hits.find(h => h.key === "Resume")!.x - portrait.x,29);
 });
 
-test("small panes fit all four actions and do not overflow", () => {
+test("small panes fit all five actions and do not overflow", () => {
 	for (const [width,height] of [[12,14],[22,18],[39,26],[56,27],[57,24],[57,28],[78,32],[120,44]]) {
 		const view = landing(theme,{...base,width,height,art:width>=57 ? scene : undefined});
 		assert.ok(view.lines.every(l => visibleWidth(l)<=width));
-		assert.equal(view.hits.filter(h=>slots.includes(h.key)).length,4);
+		assert.equal(view.hits.filter(h=>slots.includes(h.key)).length,5);
 		assert.ok(view.lines.length <= height-5);
 	}
 });

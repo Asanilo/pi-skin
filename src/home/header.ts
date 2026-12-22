@@ -105,7 +105,7 @@ export function installHeader(pi: ExtensionAPI, options: ReturnType<typeof confi
 					art,
 					nav,
 					fresh: editing || fresh,
-					slots: menu.slots,
+					slots: [...menu.slots, "Exit"],
 					signature: signature(),
 					color: prefs.color,
 					frame: editing ? -1 : sweep.frame,
