@@ -34,6 +34,10 @@ export interface ThemeLike {
 export type Highlighter = (code: string, lang?: string) => string[] | undefined;
 
 export interface Style {
+	/** The host resolves targets relative to the active session. */
+	resolveLink?: (href: string) => string | undefined;
+	showLinkUrls?: boolean;
+	hyperlinks?: boolean;
 	/** Changes whenever any color changes; part of every render cache key. */
 	readonly key: string;
 	fg(color: string, text: string): string;

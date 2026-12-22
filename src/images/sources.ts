@@ -39,7 +39,7 @@ export function clipboardPaths(text: string): string[] {
 
 // Pi inserts dropped paths as text. Only open these from the live editor,
 // never expand arbitrary filenames in imported or resumed chat histories.
-export function editorPaths(text: string, cwd: string) {
+export function editorPaths(text: string, cwd: string, plainPaths = false) {
 	const paths: string[] = [];
 	for (const line of text.split("\n")) {
 		const clips = clipboardPaths(line);
@@ -47,9 +47,13 @@ export function editorPaths(text: string, cwd: string) {
 			paths.push(...clips);
 			continue;
 		}
-		for (const match of line.matchAll(/(?:^|\s)@?("[^"]+"|'[^']+'|(?:\/|@|\.\.?\/|~\/)[^\s]+)(?=\s|$)/g)) {
-			const name = match[1].replace(/^["'@]|["']$/g, "");
-			if (/\.(?:png|jpe?g|gif|webp)$/i.test(name))
+		// Pi 1.11 drops the completion trigger. A leading @ can now belong to the filename.
+		const pattern = plainPaths
+			? /(?:^|\s)("[^"]+"|'[^']+'|[^\s"']+)(?=\s|$)/g
+			: /(?:^|\s)@?("[^"]+"|'[^']+'|(?:\/|@|\.\.?\/|~\/)[^\s]+)(?=\s|$)/g;
+		for (const match of line.matchAll(pattern)) {
+			const name = match[1].replace(plainPaths ? /^["']|["']$/g : /^["'@]|["']$/g, "");
+			if (/\.(?:png|jpe?g|gif|webp)$/i.test(name) && !/^(?:[a-z]+:|\/\/)/i.test(name))
 				paths.push(resolve(cwd, name.replace(/^~\//, homedir() + "/")));
 		}
 	}

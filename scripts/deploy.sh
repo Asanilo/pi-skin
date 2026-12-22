@@ -66,7 +66,7 @@ else
     cd "$tmp/source"
     expected=$(node -p 'require("./package.json").peerDependencies["@earendil-works/pi-coding-agent"]')
     actual=$(pi --version)
-    [[ "$expected" == "$actual" ]] || die "Pi version mismatch ($actual, expected $expected). Check compatibility before deploying."
+    node -e 'process.exit(process.argv[1].split(" || ").includes(process.argv[2]) ? 0 : 1)' "$expected" "$actual" || die "Pi version mismatch ($actual, expected $expected). Check compatibility before deploying."
     install_flags=(--prefer-offline --no-fund --no-audit --ignore-scripts --legacy-peer-deps)
     npm ci --include=dev "${install_flags[@]}"
     npm ci --prefix open-tui --omit=dev "${install_flags[@]}"

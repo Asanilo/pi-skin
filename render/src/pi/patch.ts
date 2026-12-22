@@ -2,7 +2,7 @@
  * Swap pi's Markdown component for RichMarkdown inside assistant messages.
  *
  * `AssistantMessageComponent.updateContent` rebuilds its children from the
- * message on every streaming delta. We let it run unchanged, then replace each
+ * message on each delta, reusing Markdown instances in Pi 1.11. We let it run unchanged, then replace each
  * direct Markdown child (assistant text blocks; thinking blocks are wrapped in
  * a MouseRegion and stay native) with a RichMarkdown built from the same text.
  * The message object is never touched, so sessions and LLM context keep the
@@ -16,7 +16,12 @@ import { type Component, Markdown } from "@earendil-works/pi-tui";
 import type { MarkdownTransform } from "./rich-markdown.ts";
 import { state } from "../core/state.ts";
 
-export type RichFactory = (text: string, paddingX: number, streaming: boolean, transform: MarkdownTransform | undefined) => Component;
+export type LinkSettings = {
+	resolveLink?: (href: string) => string | undefined;
+	showLinkUrls?: boolean;
+};
+
+export type RichFactory = (text: string, paddingX: number, streaming: boolean, transform: MarkdownTransform | undefined, links?: LinkSettings) => Component;
 
 const PATCH = Symbol.for("pi-better-render.assistant-patch");
 const PATCH_VERSION = 1;
@@ -36,10 +41,10 @@ function swapChildren(component: AssistantMessageComponent, factory: RichFactory
 	for (let i = 0; i < children.length; i++) {
 		if (!(children[i] instanceof Markdown)) continue;
 		// Markdown keeps these private; they are plain fields at runtime.
-		const child = children[i] as unknown as { text?: unknown; paddingX?: number; options?: { transform?: MarkdownTransform } };
+		const child = children[i] as unknown as { text?: unknown; paddingX?: number; theme?: LinkSettings; options?: { transform?: MarkdownTransform } };
 		const text = child.text;
 		if (typeof text !== "string") continue;
-		children[i] = factory(text, child.paddingX ?? 1, view.isStreaming, child.options?.transform);
+		children[i] = factory(text, child.paddingX ?? 1, view.isStreaming, child.options?.transform, child.theme);
 	}
 }
 

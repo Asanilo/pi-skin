@@ -429,7 +429,9 @@ test("saving display and renderer settings preserves custom fields and rejects m
 
 test("the private hook guard matches both pinned Pi packages", async () => {
 	const { supportedPi, compatible } = await import("../src/integrations/pi.ts");
-	const manifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 	assert.equal(compatible, true);
-	assert.deepEqual(Object.values(manifest.peerDependencies), [supportedPi, supportedPi]);
+	for (const file of ["../package.json", "../open-tui/package.json", "../tidy/package.json"]) {
+		const manifest = JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
+		for (const version of Object.values(manifest.peerDependencies)) assert.equal(version, supportedPi, file);
+	}
 });

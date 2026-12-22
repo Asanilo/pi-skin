@@ -33,6 +33,7 @@ export type Menu = {
 	slots: string[];
 	choices: string[];
 	updates: string[];
+	piUpdate?: { version: string; note?: string };
 	swap(index: number, name: string): void;
 };
 export const layouts = ["center", "below", "side"] as const;
@@ -158,7 +159,7 @@ export function settingsPages(
 	// Pi exposes theme and thinking setters live. Persist other global fields
 	// with its own scoped writer and signal when the running session needs /reload.
 	function general() {
-		const rows = [toggle("updateBadge", tr("扩展更新提示", "Update badge"))];
+		const rows = [toggle("updateBadge", tr("更新角标", "Update badge"))];
 		if (ctx.model) {
 			const levels = getSupportedThinkingLevels(ctx.model);
 			if (levels.length > 1)

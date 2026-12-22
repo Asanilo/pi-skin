@@ -11,6 +11,7 @@ import { appendFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { type ExtensionAPI, type ExtensionContext, copyToClipboard, getMarkdownTheme } from "@earendil-works/pi-coding-agent";
+import { getCapabilities } from "@earendil-works/pi-tui";
 import { textFontStatus } from "./cjk-font.ts";
 import { installCopyHook, type SelectionHost } from "./copy.ts";
 import { createMathRenderer, mathStats, clearFormulaCache } from "./formula.ts";
@@ -171,9 +172,18 @@ export default function piBetterRender(pi: ExtensionAPI): void {
 		loadSettings();
 		styleCache = undefined;
 		captureTui(ctx);
-		applyPatch((text, paddingX, streaming, transform) => {
+		applyPatch((text, paddingX, streaming, transform, links) => {
+			const resolveLink = links?.resolveLink;
+			const style = !resolveLink ? currentStyle : () => {
+				const base = currentStyle();
+				const hyperlinks = getCapabilities().hyperlinks;
+				const showLinkUrls = links.showLinkUrls;
+				// Include host link settings in both block and component caches.
+				const key = JSON.stringify([base.key, ctx.cwd, hyperlinks, showLinkUrls]);
+				return { ...base, key, resolveLink, hyperlinks, showLinkUrls };
+			};
 			return new RichMarkdown(text, {
-				style: currentStyle, math, streaming, paddingX, transform,
+				style, math, streaming, paddingX, transform,
 				copyCode: tui?.mode === "fullscreen" ? copyToClipboard : undefined,
 				onCopyError: (error) => ui?.notify(`Could not copy code: ${error instanceof Error ? error.message : String(error)}`, "error"),
 				requestRender: () => tui?.requestRender?.(),

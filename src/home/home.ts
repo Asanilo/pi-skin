@@ -9,7 +9,8 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Menu } from "../settings/settings-pages.ts";
 import { openHome, type Result } from "./home-panel.ts";
-import { prefs, savePreferences, tr } from "../settings/preferences.ts";
+import { updateCount } from "./catalogue.ts";
+import { savePreferences, tr } from "../settings/preferences.ts";
 import type { TUI } from "@earendil-works/pi-tui";
 
 type HomeScreen = TUI & { getFocusedComponent?(): { onSubmit?: (text: string) => unknown } | null };
@@ -130,8 +131,8 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 		description: tr("统一设置 · 首页与快捷入口", "Settings · home and shortcuts"),
 		handler: async (_, ctx) => open("Settings", ctx),
 	});
-	// Keep the host's update check and errors intact. Redirect only its package
-	// summary when the custom header can display it. Restore the method on reload.
+	// Keep the host's update checks and errors intact. Redirect each successful
+	// notice only while this TUI has a visible Extensions entry.
 	let restore: (() => void) | undefined;
 	return {
 		get slots() {
@@ -141,7 +142,7 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			return busy;
 		},
 		get count() {
-			return prefs.updateBadge ? updates.length : 0;
+			return updateCount(menu);
 		},
 		attach(
 			tui?: TUI,
@@ -157,20 +158,31 @@ export function homeMenu(pi: ExtensionAPI, initial: unknown) {
 			pending = undefined;
 			picture = avatar;
 			if (!tui || !compatible) return;
-			const proto = InteractiveMode.prototype as unknown as {
+			type Notices = {
+				ui: TUI;
 				showPackageUpdateNotification(names: string[]): void;
+				showNewVersionNotification(release: NonNullable<Menu["piUpdate"]>): void;
 			};
-			const original = proto.showPackageUpdateNotification;
-			if (typeof original !== "function") return;
-			function notice(this: typeof proto & { ui?: TUI }, names: string[]) {
-				if (!screen || this.ui !== screen || !slots.includes("Extensions") || !Array.isArray(names))
-					return original.call(this, names);
+			const proto = InteractiveMode.prototype as unknown as Notices;
+			const packages = proto.showPackageUpdateNotification;
+			const version = proto.showNewVersionNotification;
+			const canShow = (ui: TUI) => !!screen && ui === screen && slots.includes("Extensions");
+			function onPackages(this: Notices, names: string[]) {
+				if (!canShow(this.ui) || !Array.isArray(names)) return packages.call(this, names);
 				updates.splice(0, updates.length, ...names);
-				screen.requestRender();
+				this.ui.requestRender();
 			}
-			proto.showPackageUpdateNotification = notice;
+			function onVersion(this: Notices, release: NonNullable<Menu["piUpdate"]>) {
+				if (!canShow(this.ui) || typeof release?.version !== "string") return version.call(this, release);
+				menu.piUpdate = release;
+				this.ui.requestRender();
+			}
+			if (typeof packages === "function") proto.showPackageUpdateNotification = onPackages;
+			if (typeof version === "function") proto.showNewVersionNotification = onVersion;
 			restore = () => {
-				if (proto.showPackageUpdateNotification === notice) proto.showPackageUpdateNotification = original;
+				if (proto.showPackageUpdateNotification === onPackages)
+					proto.showPackageUpdateNotification = packages;
+				if (proto.showNewVersionNotification === onVersion) proto.showNewVersionNotification = version;
 			};
 		},
 		open,

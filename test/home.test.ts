@@ -215,3 +215,53 @@ test("Resume shares all layouts, filters session names, skips current session an
 		assert.deepEqual(await task, { session: "/fixture/two.jsonl" });
 	}
 });
+
+test("Pi and package notices share one badge and stay separate in Extensions", async (t) => {
+	const proto = InteractiveMode.prototype as any;
+	const original = proto.showNewVersionNotification;
+	const initial = { ...prefs };
+	Object.assign(prefs, { language: "en", layout: "center", updateBadge: true });
+	let fallbacks = 0;
+	proto.showNewVersionNotification = () => fallbacks++;
+	const menu = homeMenu({ registerCommand() {}, getCommands: () => [] } as any, undefined);
+	const ui = { requestRender() {} };
+	t.after(() => {
+		menu.attach();
+		proto.showNewVersionNotification = original;
+		Object.assign(prefs, initial);
+	});
+	menu.attach(ui as any);
+	const release = { version: "1.11.0" };
+	proto.showNewVersionNotification.call({ ui: {} }, release);
+	assert.equal(fallbacks, 1);
+	proto.showNewVersionNotification.call({ ui }, release);
+	proto.showPackageUpdateNotification.call({ ui }, ["sample"]);
+	proto.showNewVersionNotification.call({ ui }, release);
+	assert.equal(menu.count, 2);
+	prefs.updateBadge = false;
+	assert.equal(menu.count, 0);
+	const h = harness();
+	const panel = menu.open("Extensions", { mode: "tui", hasUI: true, ui: h.ui } as any);
+	for (const columns of [112, 43]) {
+		h.terminal.columns = columns;
+		const view = h.lines().join("\n");
+		assert.match(view, /Pi 1\.11\.0/);
+		assert.match(view, /pi update/);
+		assert.match(view, /pi.dev\/changelog/);
+	}
+	h.key("\x1b[B");
+	assert.match(h.lines().join(" "), /pi update --extensions/);
+	h.key("\x1b");
+	await panel;
+	menu.attach();
+	proto.showNewVersionNotification.call({ ui }, release);
+	assert.equal(fallbacks, 2);
+	const custom = homeMenu({ registerCommand() {} } as any, ["Settings", "Resume", "Skills", "Models"]);
+	try {
+		custom.attach(ui as any);
+		proto.showNewVersionNotification.call({ ui }, release);
+		assert.equal(fallbacks, 3);
+	} finally {
+		custom.attach();
+	}
+});

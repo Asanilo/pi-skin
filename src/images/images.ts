@@ -1,5 +1,6 @@
 import { tr } from "../settings/preferences.ts";
-import { type ExtensionContext, type ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { plainFileCompletions } from "../integrations/pi.ts";
+import type { ExtensionContext, ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { getCapabilities, truncateToWidth, type TuiMouseEvent } from "@earendil-works/pi-tui";
 
 import {
@@ -77,7 +78,7 @@ export function installImages(pi: ExtensionAPI) {
 					const text = ctx.ui.getEditorText();
 					if (text !== previous) {
 						previous = text;
-						const paths = editorPaths(text, ctx.cwd);
+						const paths = editorPaths(text, ctx.cwd, plainFileCompletions);
 						const key = paths.join("\0");
 						if (key !== previousPaths) {
 							previousPaths = key;

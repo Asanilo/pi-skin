@@ -1,6 +1,6 @@
 import { basename, dirname } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { clean, tr } from "../settings/preferences.ts";
+import { clean, prefs, tr } from "../settings/preferences.ts";
 import type { Menu, Entry } from "../settings/settings-pages.ts";
 type Command = ReturnType<ExtensionAPI["getCommands"]>[number];
 function friendly(c: Command) {
@@ -23,6 +23,10 @@ function friendly(c: Command) {
 		(clean(name) || c.name)
 	);
 }
+export function updateCount(menu: Menu) {
+	return prefs.updateBadge ? menu.updates.length + Number(!!menu.piUpdate) : 0;
+}
+
 export function catalogue(key: string, commands: Command[], menu: Menu): Entry[] {
 	if (key === "Extensions") {
 		const groups = new Map<string, Command[]>();
@@ -32,9 +36,17 @@ export function catalogue(key: string, commands: Command[], menu: Menu): Entry[]
 			groups.get(name)!.push(c);
 		}
 		const entries: Entry[] = [];
+		if (menu.piUpdate) {
+			const { version, note } = menu.piUpdate;
+			entries.push({
+				name: "↑ Pi " + clean(version),
+				info: ["pi update", "https://pi.dev/changelog", clean(note ?? "")].filter(Boolean).join("\n"),
+				action: "updates",
+			});
+		}
 		if (menu.updates.length)
 			entries.push({
-				name: "↑ " + tr("可用更新", "Updates"),
+				name: "↑ " + tr("扩展更新", "Packages"),
 				info: menu.updates.join(" · ") + "  —  pi update --extensions",
 				action: "updates",
 				tail: String(menu.updates.length),

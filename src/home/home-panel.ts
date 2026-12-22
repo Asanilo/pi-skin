@@ -5,7 +5,7 @@ import { preview } from "../settings/settings-preview.ts";
 import { sessionBrowser } from "./resume.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { Input, matchesKey, visibleWidth, wrapTextWithAnsi, sliceByColumn } from "@earendil-works/pi-tui";
-import { catalogue } from "./catalogue.ts";
+import { catalogue, updateCount } from "./catalogue.ts";
 import { prefs, tr, title, savePreferences } from "../settings/preferences.ts";
 import { fit, Panel, showPanel, windowStart } from "../ui/picker.ts";
 import { icons, landing, type Hit } from "./landing.ts";
@@ -232,14 +232,9 @@ export async function openHome(
 						: page.startsWith("slot")
 							? title("Shortcuts")
 							: sectionTitle(page);
+					const badge = updateCount(menu);
 					const tabs = menu.slots.map(
-						(k) =>
-							icons[k] +
-							"  " +
-							title(k) +
-							(k === "Extensions" && prefs.updateBadge && menu.updates.length
-								? " ↑" + menu.updates.length
-								: ""),
+						(k) => icons[k] + "  " + title(k) + (k === "Extensions" && badge ? " ↑" + badge : ""),
 					);
 					if (layout === "center") {
 						p.rule("top");
@@ -351,13 +346,15 @@ export async function openHome(
 
 							const label = item
 								? (index === pos ? "› " : "  ") +
-									(page === "Resume"
-										? "  "
-										: page === "Extensions"
-											? "  "
-											: page === "Skills"
-												? "  "
-												: "") +
+									(item.action === "updates"
+										? ""
+										: page === "Resume"
+											? "  "
+											: page === "Extensions"
+												? "  "
+												: page === "Skills"
+													? "  "
+													: "") +
 									item.name +
 									(item.tail && page !== "Resume" ? " " + item.tail : "")
 								: i === 0

@@ -48,6 +48,13 @@ function renderInlineToken(token: any, ctx: RenderContext): string {
 			const styled = style.fg("mdLink", style.underline(label));
 			if (!token.href || token.href.startsWith("#")) return styled;
 			const shown = plainText(token.tokens);
+			if (style.resolveLink) {
+				const target = style.resolveLink(token.href);
+				const clickable = target !== undefined && style.hyperlinks;
+				const display = (!clickable || style.showLinkUrls) && shown !== token.href && `mailto:${shown}` !== token.href;
+				const link = clickable ? hyperlink(styled, target) : target === undefined ? label : styled;
+				return link + (display ? style.fg("mdLinkUrl", ` (${token.href})`) : "");
+			}
 			const url = shown === token.href || `mailto:${shown}` === token.href ? "" : style.fg("mdLinkUrl", ` ‹${token.href}›`);
 			return hyperlink(styled, token.href) + (shown.length > 0 && token.href.length <= 60 ? url : "");
 		}

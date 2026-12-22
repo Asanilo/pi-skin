@@ -23,7 +23,7 @@ A customizable home screen and reading tools for the [Pi coding agent](https://g
 
 ## Install
 
-Tested on **Linux with Pi 1.10.0 and Node.js 26**. Check `pi --version` first. Setup also needs npm, Git, Bash, GNU tar, coreutils and flock. Kitty with a Nerd Font gives the full image and icon experience.
+Tested on **Linux with Pi 1.10.0 or 1.11.0 and Node.js 26**. Check `pi --version` first. Setup also needs npm, Git, Bash, GNU tar, coreutils and flock. Kitty with a Nerd Font gives the full image and icon experience.
 
 Close Pi, then run these commands in a directory where you keep source checkouts.
 
@@ -42,6 +42,7 @@ Setup tests the committed code, installs a runtime copy under `~/.pi/agent/local
 | Action | How |
 | --- | --- |
 | Find a conversation | Choose Resume. Ctrl+A changes the directory scope. Use Pi's native `/resume` for renaming or deletion. |
+| Check for updates | Open Extensions to see Pi and package updates separately. Settings → General → Update badge hides the count. |
 | Keep an answer | Click the pin on a message or use `/bookmark`. Open `/bookmarks` to search, edit or remove labels. |
 | Read an image | Click a thumbnail or run `/images`. Scroll to zoom, press 0 to fit, 1 for actual size, Esc to close. |
 | Tune the layout | Open Settings → Home & appearance. Switch the panel layout, color source, portrait and shortcuts. |
@@ -65,6 +66,6 @@ Previews are local. Assistant Markdown images are limited to the working directo
 
 For CJK text in equations the renderer can fetch checksum-verified Noto fonts from jsDelivr. Set `PI_BETTER_RENDER_FONT_DOWNLOAD=0` to disable it. Set `PI_BETTER_RENDER_TEX=off` to disable the external TeX fallback. Automatic Mermaid installation requires `PI_BETTER_RENDER_MERMAID_INSTALL=1`. Keep local configuration backups private.
 
-Some hooks depend on Pi internals. Setup checks the exact Pi version. If Pi changes underneath an installation, enhanced rendering, message hooks, update routing and wheel filtering are disabled until compatibility is verified.
+Some hooks depend on Pi internals. Setup checks the exact Pi version. On an untested Pi version, enhanced rendering, message hooks, update routing and wheel filtering are disabled until compatibility is verified.
 
 [Development guide](AGENTS.md) · [Terminal checks](docs/interaction.md) · [Source credits and licenses](THIRD_PARTY.md)

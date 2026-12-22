@@ -21,7 +21,7 @@
 
 ## 安装
 
-已在 **Linux、Pi 1.10.0、Node.js 26** 下测试。先用 `pi --version` 确认版本。还需要 npm、Git、Bash、GNU tar、coreutils 和 flock。推荐 Kitty 搭配 Nerd Font。
+已在 **Linux、Pi 1.10.0 或 1.11.0、Node.js 26** 下测试。先用 `pi --version` 确认版本。还需要 npm、Git、Bash、GNU tar、coreutils 和 flock。推荐 Kitty 搭配 Nerd Font。
 
 关闭 Pi，在存放源码的目录中执行以下命令。
 
@@ -42,6 +42,7 @@ npm run setup
 | 想做什么 | 怎么操作 |
 | --- | --- |
 | 恢复会话 | 点「恢复会话」，Ctrl+A 切换目录范围。重命名或删除用原生 `/resume`。 |
+| 查看更新 | 打开「扩展」查看 Pi 本体和插件更新。「设置 → 通用 → 更新角标」可隐藏数量。 |
 | 收藏回答 | 点消息上的图钉，或用 `/bookmark`。输入 `/bookmarks` 搜索、编辑和移除。 |
 | 看大图 | 点缩略图或输入 `/images`。滚轮缩放，0 适应窗口，1 原尺寸，Esc 退出。 |
 | 换立绘和签名 | 在「首页与外观」调整布局。图片路径和签名列表写进 `~/.pi/agent/pi-skin.json`，见[示例](docs/guide.zh-CN.md)。 |

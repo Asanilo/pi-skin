@@ -322,3 +322,38 @@ test("editing a bookmark never dispatches list deletion", async () => {
 	panel.handleInput("\x04");
 	assert.deepEqual(calls, [["x", undefined]]);
 });
+
+test("plain file completions keep literal @ signs and Unicode spaces in Pi 1.11", () => {
+	assert.deepEqual(
+		editorPaths('plot.png @fig/a.jpg "图　表/one two.png" https://example.org/a.png', "/tmp", true),
+		["/tmp/plot.png", "/tmp/@fig/a.jpg", "/tmp/图　表/one two.png"],
+	);
+	assert.deepEqual(editorPaths("@plot.png", "/tmp"), ["/tmp/plot.png"]);
+});
+
+test("assistant links use the host resolver and honor the link target setting", () => {
+	const resolveLink = (href: string) => (href === "file.ts" ? "file:///project/file.ts" : undefined);
+	for (const [hyperlinks, showLinkUrls] of [
+		[true, false],
+		[true, true],
+		[false, false],
+	]) {
+		const linkStyle = {
+			...style,
+			key: `links-${hyperlinks}-${showLinkUrls}`,
+			resolveLink,
+			hyperlinks,
+			showLinkUrls,
+		};
+		const lines = renderMarkdown("[src](file.ts) [missing](none.ts)", 90, {
+			style: linkStyle,
+			math,
+			streaming: false,
+		});
+		const rendered = lines.join("");
+		assert.equal(rendered.includes("file:///project/file.ts"), hyperlinks);
+		assert.equal(rendered.includes("(file.ts)"), !hyperlinks || showLinkUrls);
+		assert.match(rendered, /missing \(none\.ts\)/);
+		assert.ok(!rendered.includes("]8;;none.ts"));
+	}
+});
