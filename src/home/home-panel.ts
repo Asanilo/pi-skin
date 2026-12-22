@@ -251,9 +251,11 @@ export async function openHome(
 						sample.length > 0 &&
 						width >= (side ? 94 : 77) &&
 						height - heading - (layout === "center" ? 8 : 6) >= sample.length;
-					const sideWidth = side ? (!split && width >= 106 && height >= 19 ? 51 : 17) : 0;
+					// A Kitty thumbnail embeds the full PNG in the row, even on scroll.
+					// Use the compact sidebar while reading and give its space to the text.
+					const sideWidth = side ? (!updates.reading && !split && width >= 106 && height >= 19 ? 51 : 17) : 0;
 					const extra = split ? 36 : 0;
-					const w = Math.min(width - sideWidth - extra, split ? 54 : below ? 78 : 65);
+					const w = Math.min(width - sideWidth - extra, updates.reading ? 96 : split ? 54 : below ? 78 : 65);
 					const left = Math.max(0, Math.floor((width - w - sideWidth - extra) / 2));
 					const p = new Panel(theme, w + extra, hover);
 					const name = page.startsWith("group:")

@@ -11,7 +11,7 @@ import { homeMenu } from "./home.ts";
 import { getCapabilities, getImageDimensions, type TuiMouseEvent } from "@earendil-works/pi-tui";
 import { localImage, thumbnail } from "../images/sources.ts";
 import { adjustPortrait, adjustNav } from "./placement.ts";
-import { portraitArt, portraitFrames, portraitPlayer } from "./portrait.ts";
+import { panelPreview, portraitArt, portraitFrames, portraitPlayer } from "./portrait.ts";
 import { prefs, overlays } from "../settings/preferences.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { config } from "../settings/config.ts";
@@ -65,8 +65,9 @@ export function installHeader(pi: ExtensionAPI, options: ReturnType<typeof confi
 			const motion = foxMotion(() => tui.requestRender());
 			let still = 0;
 			const usingFox = () => prefs.showPortrait && prefs.portraitSource !== "custom";
-			const small = avatar && thumbnail(avatar, 16, 7);
-			const side = avatar && thumbnail(avatar, 28, 13);
+			let small = avatar && thumbnail(avatar, 16, 7);
+			let side = avatar && thumbnail(avatar, 28, 13);
+			let previewRequested = false;
 			const signatures: string[] = (
 				Array.isArray(options.signatures) ? options.signatures : [options.signature]
 			).filter((s: unknown) => typeof s === "string" && s.trim());
@@ -135,6 +136,14 @@ export function installHeader(pi: ExtensionAPI, options: ReturnType<typeof confi
 							compact ? 7 : 13,
 						);
 						return art.image ? art.lines : undefined;
+					}
+					if (avatar && size && !previewRequested) {
+						previewRequested = true;
+						void panelPreview(avatar, size).then((pic) => {
+							if (pic === avatar) return;
+							small = thumbnail(pic, 16, 7);
+							side = thumbnail(pic, 28, 13);
+						});
 					}
 					return compact ? small?.render(18) : side?.render(30);
 				},

@@ -1,3 +1,4 @@
+import { Markdown } from "@earendil-works/pi-tui";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { join } from "node:path";
@@ -123,4 +124,50 @@ test("Reading one package preserves other unread notes across restarts and never
 	h.key("\x1b");
 	await panel;
 	assert.equal(checks.mock.callCount(), 0);
+});
+
+test("The reader skips side artwork, reuses pages, and reloads replaced notes", async (t) => {
+	const host = fixture(t);
+	initTheme("dark", false);
+	prefs.layout = "side";
+	const news = new Changelogs();
+	assert.ok(news.capture(host));
+	const log = news.packages.get("npm:demo")!;
+	const h = harness();
+	t.mock.method(DefaultPackageManager.prototype, "listConfiguredPackages", () => []);
+	const art = t.mock.fn(() => [""]);
+	const rendered = t.mock.method(Markdown.prototype, "render");
+	const panel = openHome(
+		{ ui: h.ui, cwd: getAgentDir(), isProjectTrusted: () => false } as any,
+		{ getCommands: () => [] } as any,
+		{ news, slots: homeSlots(null), choices: [], updates: [], swap() {} },
+		"Extensions",
+		art,
+	);
+	h.lines();
+	const count = art.mock.callCount();
+	assert.ok(count > 0);
+	h.key("l");
+	assert.match(h.lines().join(" "), /New feature/);
+	const page = rendered.mock.calls.at(-1)!.this;
+	h.key("\x1b[C");
+	assert.match(h.lines().join(" "), /Earlier release/);
+	h.key("\x1b[D");
+	h.lines();
+	assert.equal(rendered.mock.calls.at(-1)!.this, page);
+	assert.equal(art.mock.callCount(), count);
+	h.key("\x1b");
+	h.lines();
+	assert.ok(art.mock.callCount() > count);
+	h.key("l");
+	h.terminal.columns = 60;
+	h.lines();
+	assert.equal(rendered.mock.calls.at(-1)!.this, page);
+	h.key("\x1b");
+	writeFileSync(log.file, "## [2.0.1]\nFresh notes\n");
+	h.key("l");
+	assert.match(h.lines().join(" "), /Fresh notes/);
+	h.key("\x1b");
+	h.key("\x1b");
+	await panel;
 });

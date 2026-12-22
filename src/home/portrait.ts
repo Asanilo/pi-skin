@@ -2,6 +2,37 @@ import { getImageDimensions, getCellDimensions, getCapabilities } from "@earendi
 import type { Placement } from "../settings/preferences.ts";
 import { localImage, thumbnail, type Picture } from "../images/sources.ts";
 
+// Kitty scales the picture on screen, but Pi still processes the entire
+// payload on every panel redraw. Share one transparent preview across menus.
+export async function panelPreview(
+	pic: Picture,
+	size: { widthPx: number; heightPx: number },
+	cell = getCellDimensions(),
+): Promise<Picture> {
+	if (
+		pic.mimeType !== "image/png" ||
+		pic.data.length < 128 * 1024 ||
+		size.widthPx * size.heightPx > 16_000_000
+	)
+		return pic;
+	const scale = Math.min((28 * cell.widthPx) / size.widthPx, (13 * cell.heightPx) / size.heightPx);
+	if (!Number.isFinite(scale) || scale >= 1 || scale <= 0) return pic;
+	const w = Math.max(1, Math.round(size.widthPx * scale)),
+		h = Math.max(1, Math.round(size.heightPx * scale));
+	try {
+		const { renderAsync } = await import("@resvg/resvg-js");
+		const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${w}" height="${h}">
+			<image width="${w}" height="${h}" preserveAspectRatio="none" xlink:href="data:image/png;base64,${pic.data}"/>
+		</svg>`;
+		const out = await renderAsync(svg, { font: { loadSystemFonts: false } });
+		const data = out.asPng().toString("base64");
+		if (data.length < pic.data.length) return { data, mimeType: pic.mimeType };
+	} catch {
+		/* Keep the original image if the native renderer is unavailable. */
+	}
+	return pic;
+}
+
 // Cache each frame at the current terminal size. Moving the picture only
 // changes its placement, so the encoded image and its Kitty ID stay valid.
 function portraitImage(pic: Picture) {

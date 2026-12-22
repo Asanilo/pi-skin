@@ -12,7 +12,7 @@ import type { Menu } from "../settings/settings-pages.ts";
 import { windowStart, type Panel } from "../ui/picker.ts";
 import { supportedPi } from "../integrations/pi.ts";
 
-import { reader } from "./changelog.ts";
+import { noteReader } from "./changelog.ts";
 import { checkPi, packages, packageTargets, type PackageTarget } from "./update-sources.ts";
 
 type Scope = "official" | "extensions";
@@ -74,7 +74,8 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 	const state = progress.get(menu) ?? {};
 	progress.set(menu, state);
 	const news = menu.news;
-	let reading: ReturnType<typeof reader> | undefined;
+	const openNotes = noteReader();
+	let reading: ReturnType<typeof openNotes> | undefined;
 	const preferOfficial = (news?.has(news.pi) || menu.piUpdate) && !menu.updates.length && !news?.hasPackages;
 	let scope: Scope = state.running?.scope ?? (preferOfficial ? "official" : "extensions");
 	let offset = 0;
@@ -175,8 +176,7 @@ export function updateView(menu: Menu, pi: ExtensionAPI, ctx: ExtensionContext, 
 		},
 		showNotes() {
 			const log = selectedLog();
-			if (!news || !log) return;
-			reading = reader(log, news, refresh);
+			if (news && log) reading = openNotes(log, news, refresh);
 		},
 		readerAction(action: string) {
 			if (action === "back") reading = undefined;

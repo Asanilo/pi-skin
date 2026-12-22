@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Speed up release notes with a wider reading area, cached pages and a smaller portrait preview when returning to the menu.
 - Read Pi and package release notes in Extensions. Unread dots survive a restart and clear individually when opened.
 
 - Add separate Check and Update actions inside Extensions. Install one npm or Git package at a time. Exit is the fifth home action and protects unsent drafts.

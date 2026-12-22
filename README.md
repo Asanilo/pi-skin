@@ -43,7 +43,7 @@ Setup tests the committed code, installs a runtime copy under `~/.pi/agent/local
 | --- | --- |
 | Find a conversation | Choose Resume. Ctrl+A changes the directory scope. Use Pi's native `/resume` for renaming or deletion. |
 | Check for updates | Open Extensions → Official or Packages. Check (Enter) looks for updates. Select one available package and click Update (U) to install it. Restart Pi after a core update or use `/reload` after extension updates. |
-| Read release notes | In Extensions, ● marks unread notes and ↑ counts available updates. Choose Official or a package, then click What's New or press L. Scroll with the wheel, use ← → for other versions and Esc to return. `/changelog` still opens Pi’s full history. |
+| Read release notes | In Extensions, ● marks unread notes and ↑ counts available updates. Choose Official or a package, then click What's New or press L. Reading temporarily hides the portrait to make room for wider text. Scroll with the wheel, use ← → for other versions and Esc to return. `/changelog` still opens Pi’s full history. |
 | Keep an answer | Click the pin on a message or use `/bookmark`. Open `/bookmarks` to search, edit or remove labels. |
 | Read an image | Click a thumbnail or run `/images`. Scroll to zoom, press 0 to fit, 1 for actual size, Esc to close. |
 | Tune the layout | Open Settings → Home & appearance. Switch the panel layout, color source, portrait and shortcuts. |

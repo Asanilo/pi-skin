@@ -1,6 +1,6 @@
 import { getMarkdownTheme, getPackageDir, VERSION } from "@earendil-works/pi-coding-agent";
 import { Markdown, matchesKey, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { config, updateConfig } from "../settings/config.ts";
@@ -123,19 +123,52 @@ function entries(log: Log): (() => string)[] {
 		: [];
 }
 
-export function reader(log: Log, news: Changelogs, refresh: () => void) {
+// One open panel keeps only the last file and a few recently visited versions.
+// Pi's Markdown component reflows its cached lines on width changes.
+export function noteReader() {
+	let last: { log: Log; stamp: string; pages: ReturnType<typeof documentPages> } | undefined;
+	return (log: Log, news: Changelogs, refresh: () => void) => {
+		const { ino, size, mtimeMs, ctimeMs } = statSync(log.file);
+		const stamp = [ino, size, mtimeMs, ctimeMs].join(":");
+		if (last?.log !== log || last.stamp !== stamp) last = { log, stamp, pages: documentPages(log) };
+		return reader(log, news, refresh, last.pages);
+	};
+}
+
+function documentPages(log: Log) {
 	const versions = entries(log);
 	if (!versions.length) throw Error(tr("未找到更新日志", "No release notes found"));
+	const pages = new Map<number, Markdown>();
+	function page(i: number) {
+		let view = pages.get(i);
+		if (!view) {
+			view = new Markdown(
+				stripTerminalSequences(versions[i]()).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""),
+				0,
+				0,
+				getMarkdownTheme(),
+			);
+			if (pages.size >= 3) pages.delete(pages.keys().next().value!);
+		} else pages.delete(i);
+		pages.set(i, view);
+		return view;
+	}
+	return { page, length: versions.length };
+}
+
+function reader(log: Log, news: Changelogs, refresh: () => void, versions: ReturnType<typeof documentPages>) {
 	let index = 0,
 		offset = 0,
 		size = 1,
 		limit = 0;
-	let view: Markdown | undefined;
+	let view = versions.page(0);
 	let opened = false;
 	function change(step: number) {
-		index = Math.max(0, Math.min(versions.length - 1, index + step));
+		const next = Math.max(0, Math.min(versions.length - 1, index + step));
+		if (index === next) return;
+		index = next;
 		offset = 0;
-		view = undefined;
+		view = versions.page(index);
 	}
 	const scroll = (step: number) => {
 		offset = Math.max(0, Math.min(limit, offset + step));
@@ -155,12 +188,6 @@ export function reader(log: Log, news: Changelogs, refresh: () => void) {
 		},
 		draw(p: Panel, height: number) {
 			p.header(log.name + "  ·  " + tr("更新日志", "What's New"), true);
-			view ??= new Markdown(
-				stripTerminalSequences(versions[index]()).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, ""),
-				0,
-				0,
-				getMarkdownTheme(),
-			);
 			const lines = view.render(p.inner);
 			size = Math.max(1, height - p.y - 3);
 			limit = Math.max(0, lines.length - size);
