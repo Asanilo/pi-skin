@@ -181,7 +181,7 @@ export function installHeader(pi: ExtensionAPI, options: ReturnType<typeof confi
 					const key = hitAt(hits, event.x, event.y);
 					if (event.type === "move" && key !== hover) {
 						hover = key;
-						return { render: true };
+						return { handled: true, render: true };
 					}
 					if (
 						!key ||
