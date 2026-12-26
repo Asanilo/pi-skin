@@ -11,6 +11,7 @@ cp "$agent/settings.json" "$agent/original.json"
 run_skin --install
 live="$agent/local/pi-skin"
 test ! -e "$live/src"
+for dir in render open-tui tidy; do cmp "$dir/LICENSE" "$live/$dir/LICENSE"; done
 for dir in "$live" "$live/open-tui" "$live/tidy"; do
   test -f "$dir/index.js"
   test ! -e "$dir/index.ts"

@@ -13,6 +13,7 @@ for (const path of [
 	"THIRD_PARTY.md",
 	"themes",
 	"tidy/LICENSE",
+	"render/LICENSE",
 	"open-tui/LICENSE",
 	"open-tui/package-lock.json",
 ]) {
