@@ -4,6 +4,10 @@ set -euo pipefail
 umask 077
 export LC_ALL=C
 cd "$(dirname "$0")/.."
+# npm prepends this checkout's dev host. Check and load the user's Pi instead.
+if [[ -n "${npm_lifecycle_event:-}" ]]; then
+  export PATH=${PATH#"$PWD/node_modules/.bin:"}
+fi
 agent="$HOME/.pi/agent"
 mode=deploy
 dry=false
@@ -66,13 +70,15 @@ else
     cd "$tmp/source"
     expected=$(node -p 'require("./package.json").peerDependencies["@earendil-works/pi-coding-agent"]')
     actual=$(pi --version)
+    echo "Verifying with Pi $actual"
     node -e 'process.exit(process.argv[1].split(" || ").includes(process.argv[2]) ? 0 : 1)' "$expected" "$actual" || die "Pi version mismatch ($actual, expected $expected). Check compatibility before deploying."
     install_flags=(--prefer-offline --no-fund --no-audit --ignore-scripts --legacy-peer-deps)
     npm ci --include=dev "${install_flags[@]}"
     npm ci --prefix open-tui --omit=dev "${install_flags[@]}"
     npm run check
     mkdir "$new"
-    cp -R -- index.ts package*.json .npmrc LICENSE THIRD_PARTY.md src render themes tidy open-tui "$new/"
+    node scripts/build.mjs "$new"
+    cp -R -- open-tui/node_modules "$new/open-tui/"
     cd "$new"
     npm ci --omit=dev "${install_flags[@]}"
     printf '%s\n' "$rev" > .revision
@@ -91,6 +97,7 @@ require('@resvg/resvg-js');
 require.resolve('diff',{paths:[process.cwd()+'/open-tui']});
 NODE
 )
+node scripts/check-release.mjs "$new" "$tmp/check"
 if $dry; then echo "Dry run passed. No changes to $live"; exit 0; fi
 if [[ "$mode" == install ]]; then
   # Prepare a rollback path before modifying the profile.

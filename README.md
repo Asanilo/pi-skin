@@ -37,6 +37,8 @@ Restart Pi and open **Settings** or type `/skin-settings`. Keep the clone for up
 
 Setup tests the committed code, installs a runtime copy under `~/.pi/agent/local/pi-skin` and backs up affected settings under `local/.pi-skin-setup-*`. It enables fullscreen, the pi-slate theme and a compact startup. It replaces global npm entries for pi-open-tui, pi-tidy and pi-better-render with the bundled suite. Check project, Git and manually loaded extensions for duplicates first. A skin created by setup starts in English with the fox. Existing preferences are kept.
 
+Setup and deploy build three small Pi entry points. Node loads each prebuilt module by a content-based filename. The installer verifies command registration in an isolated offline profile before activation. Use `/reload` to load a new build, or restart Pi after changing dependencies. Development checkouts still load TypeScript directly.
+
 ## Try it
 
 | Action | How |

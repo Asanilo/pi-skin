@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prebuild the three extensions during setup and deploy. Verify them in an offline Pi process before activation and use content-based filenames for reloads.
+
 - Speed up release notes with a wider reading area, cached pages and a smaller portrait preview when returning to the menu.
 - Read Pi and package release notes in Extensions. Unread dots survive a restart and clear individually when opened.
 

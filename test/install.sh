@@ -10,7 +10,20 @@ echo '{"header":true,"other":1}' > "$agent/open-tui.json"
 cp "$agent/settings.json" "$agent/original.json"
 run_skin --install
 live="$agent/local/pi-skin"
-test -f "$live/src/home/header.ts"
+test ! -e "$live/src"
+for dir in "$live" "$live/open-tui" "$live/tidy"; do
+  test -f "$dir/index.js"
+  test ! -e "$dir/index.ts"
+  node - "$dir" <<'NODE'
+const {readFileSync} = require("node:fs");
+const {createHash} = require("node:crypto");
+const dir = process.argv[2];
+const stub = readFileSync(dir + "/index.js","utf8");
+const [,name,hash] = stub.match(/"(?:\.\/)(runtime-([a-f0-9]{20})\.cjs)"/);
+const digest = createHash("sha256").update(readFileSync(dir + "/" + name)).digest("hex");
+require("node:assert/strict").equal(hash,digest.slice(0,20));
+NODE
+done
 test ! -e "$live/test"
 if run_skin --install 2>"$agent/repeat.log"; then exit 1; fi
 grep -q "Already configured" "$agent/repeat.log"
