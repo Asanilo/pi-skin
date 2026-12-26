@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- List standalone hooks and local packages in Extensions, group the Skin suite, and support individual updates from the optional pi-extensions manager.
+
 - Support Pi 1.12.0 and keep compatibility checks for both previous releases.
 - Prebuild the three extensions during setup and deploy. Verify them in an offline Pi process before activation and use content-based filenames for reloads.
 

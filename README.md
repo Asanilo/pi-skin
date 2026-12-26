@@ -44,7 +44,7 @@ Setup and deploy build three small Pi entry points. Node loads each prebuilt mod
 | Action | How |
 | --- | --- |
 | Find a conversation | Choose Resume. Ctrl+A changes the directory scope. Use Pi's native `/resume` for renaming or deletion. |
-| Check for updates | Open Extensions → Official or Packages. Check (Enter) looks for updates. Select one available package and click Update (U) to install it. Restart Pi after a core update or use `/reload` after extension updates. |
+| Check for updates | Open Extensions → Official or Packages. Check (Enter) looks for updates. Select one available package and click Update (U) to install it. Follow the restart or reload hint after updating. |
 | Read release notes | In Extensions, ● marks unread notes and ↑ counts available updates. Choose Official or a package, then click What's New or press L. Reading temporarily hides the portrait to make room for wider text. Scroll with the wheel, use ← → for other versions and Esc to return. `/changelog` still opens Pi’s full history. |
 | Keep an answer | Click the pin on a message or use `/bookmark`. Open `/bookmarks` to search, edit or remove labels. |
 | Read an image | Click a thumbnail or run `/images`. Scroll to zoom, press 0 to fit, 1 for actual size, Esc to close. |
@@ -61,7 +61,9 @@ Run from the clean clone with Pi closed. Each command accepts `-- --dry-run`. Re
 | `npm run rollback` | Switch to the most recent backup, preserving the current code as another backup. |
 | `npm run remove-skin` | Undo setup, restore replaced package entries and keep later preferences, artwork, sessions and backups. The removed copy goes to `local/.pi-skin-removed-*`. |
 
-Official runs `pi update --self` for every profile sharing that installation. Packages runs `pi update --extension <source>` for the selected package only. Local copies and pinned versions stay unchanged. Find extension commands in Extensions → Commands or Settings → Advanced → Extensions.
+Official runs `pi update --self` for every profile sharing that installation. Packages lists configured packages and loaded standalone extensions, including hooks without commands. Pi Skin, OpenTUI and Tidy share one row. Scroll or press ↑/↓ to see the rest. Native npm and Git entries use `pi update --extension <source>` for the selected unpinned package.
+
+With the [pi-extensions manager](https://github.com/Asanilo/pi-extensions#readme), Check also compares managed files with the collection and tests patches against newer upstream sources. ↑ marks an installable release. Select a row with ! to see what needs attention. Update applies one reviewed target and backs it up. Restart Pi afterwards. Standalone local files with no manager stay read-only. Find extension commands in Extensions → Commands or Settings → Advanced → Extensions.
 
 Deploy and rollback leave configuration alone. Manually registered checkouts have no setup receipt. Remove their three package paths manually and restore the previous theme and OpenTUI header. Pi's `pi update --extensions` still handles other npm and Git extensions. Use `npm run upstream -- --diff` to compare the three bundled baselines with npm without applying changes.
 

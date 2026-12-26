@@ -6,27 +6,70 @@ import {
 	type ExtensionContext,
 } from "@earendil-works/pi-coding-agent";
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { clean } from "../settings/preferences.ts";
 
-export type PackageTarget = { source: string; name: string; version?: string; pinned: boolean };
+export type PackageTarget = {
+	source: string;
+	name: string;
+	version?: string;
+	pinned: boolean;
+	kind: "npm" | "Git" | "Local" | "Patched";
+	managed?: { key: string; path: string };
+	aliases?: string[];
+};
+const manager = () => join(getAgentDir(), "local/.pi-extensions/manager");
+function metadata(path: string) {
+	try {
+		return JSON.parse(readFileSync(path, "utf8"));
+	} catch {
+		return undefined;
+	}
+}
+function version(path?: string) {
+	const value = path && metadata(join(path, "package.json"))?.version;
+	return typeof value === "string" ? clean(value) : undefined;
+}
 
-// Only the original configured source may be passed to `pi update --extension`.
-// Never derive an install target from a display name or a notification.
-export function packageTargets(entries: ReturnType<DefaultPackageManager["listConfiguredPackages"]>) {
+// Configured sources include packages with no commands. Pi's loader supplies the
+// active standalone paths, including tools and hooks with no slash command.
+export function packageTargets(
+	entries: ReturnType<DefaultPackageManager["listConfiguredPackages"]>,
+	loaded: string[] = [],
+) {
 	const targets = new Map<string, PackageTarget>();
-	for (const { source, installedPath } of entries) {
+	const inventory = metadata(join(manager(), "inventory.json")) ?? {};
+	const local = (source: string, path: string, user: boolean) => {
+		const rel = relative(getAgentDir(), path);
+		const suite = user && /^local\/pi-skin(?:\/(?:open-tui|tidy))?$/.test(rel);
+		const location = suite ? "local/pi-skin" : rel;
+		const key = user ? Object.keys(inventory).find((id) => inventory[id]?.path === location) : undefined;
+		const record = key ? inventory[key] : undefined;
+		const managed =
+			record?.path === location &&
+			["Git", "Local", "Patched"].includes(record.kind) &&
+			typeof record.version === "string";
+		const id = suite ? "suite" : path;
+		const prev = targets.get(id);
+		if (prev) {
+			(prev.aliases ??= []).push(source);
+			return;
+		}
+		targets.set(id, {
+			name: suite ? "Pi Skin" : clean(basename(path).replace(/\.[cm]?[jt]s$/, "")),
+			source,
+			kind: managed ? record.kind : "Local",
+			pinned: true,
+			version: managed ? clean(record.version) : version(suite ? join(getAgentDir(), location) : path),
+			managed: managed && key ? { key, path: location } : undefined,
+		});
+	};
+	for (const { source, installedPath, scope } of entries) {
 		const npm = /^npm:((?:@[^/]+\/)?[^@]+)(?:@(.+))?$/.exec(source);
 		const git = /^(?:git:|https?:\/\/|git@|ssh:\/\/)/.test(source);
-		if (!npm && !git) continue;
-		let version: string | undefined;
-		if (installedPath) {
-			try {
-				const value = JSON.parse(readFileSync(join(installedPath, "package.json"), "utf8")).version;
-				if (typeof value === "string") version = clean(value);
-			} catch {
-				/* Git extensions can be manifest-free. */
-			}
+		if (!npm && !git) {
+			local(source, installedPath ?? resolve(getAgentDir(), source), scope === "user");
+			continue;
 		}
 		const path = source
 			.replace(/^git:(?!\/\/)/, "")
@@ -35,7 +78,24 @@ export function packageTargets(entries: ReturnType<DefaultPackageManager["listCo
 			.replace(":", "/");
 		const name = npm ? npm[1] : path.split(/[?#@]/)[0].replace(/\.git$/, "");
 		const pinned = npm ? /^v?\d+\.\d+\.\d+(?:[-+].*)?$/.test(npm[2] ?? "") : /[@#]/.test(path);
-		if (!targets.has(name)) targets.set(name, { source, name: clean(name), version, pinned });
+		if (!targets.has(name))
+			targets.set(name, {
+				source,
+				name: clean(name),
+				version: version(installedPath),
+				pinned,
+				kind: npm ? "npm" : "Git",
+			});
+	}
+	for (const file of loaded) {
+		if (!isAbsolute(file)) continue;
+		const sub = relative(join(getAgentDir(), "extensions"), file);
+		const path = sub.startsWith("../")
+			? /^index\.[cm]?[jt]s$/.test(basename(file))
+				? dirname(file)
+				: file
+			: join(getAgentDir(), "extensions", sub.split("/")[0]);
+		local(path, path, true);
 	}
 	return [...targets.values()];
 }

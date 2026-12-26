@@ -257,7 +257,7 @@ test("Pi and package notices share one badge and stay separate in Extensions", a
 		assert.match(view, /pi.dev\/changelog/);
 	}
 	h.key("\x1b[C");
-	assert.match(h.lines().join(" "), /No npm or Git packages/);
+	assert.match(h.lines().join(" "), /No extensions/);
 	h.key("\x1b");
 	await panel;
 	menu.attach();

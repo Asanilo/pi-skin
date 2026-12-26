@@ -1,6 +1,9 @@
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { packageTargets } from "../src/home/update-sources.ts";
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { DefaultPackageManager } from "@earendil-works/pi-coding-agent";
+import { DefaultPackageManager, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { harness } from "./panel-harness.ts";
 import { openHome } from "../src/home/home-panel.ts";
 import { homeSlots } from "../src/home/home.ts";
@@ -153,4 +156,95 @@ test("Extensions remains viewable offline in all layouts, with no checks or inst
 		await panel;
 	}
 	assert.equal(release.mock.callCount() + check.mock.callCount() + calls.length, 0);
+});
+
+
+function inventoryFixture(t: TestContext) {
+	const old = process.env.PI_CODING_AGENT_DIR;
+	const agent = mkdtempSync(join(getAgentDir(), "packages-"));
+	process.env.PI_CODING_AGENT_DIR = agent;
+	t.after(() => {
+		if (old === undefined) delete process.env.PI_CODING_AGENT_DIR;
+		else process.env.PI_CODING_AGENT_DIR = old;
+		rmSync(agent, { recursive: true, force: true });
+	});
+	const dir = join(agent, "local/.pi-extensions/manager");
+	mkdirSync(dir, { recursive: true });
+	writeFileSync(
+		join(dir, "inventory.json"),
+		JSON.stringify({
+			"pi-skin": { kind: "Git", path: "local/pi-skin", version: "abc12345" },
+			"ask-user-question": { kind: "Patched", path: "extensions/ask-user-question.ts", version: "bcd12345" },
+		}),
+	);
+	return agent;
+}
+
+test("one suite, local standalone tools and directory hooks are listed without commands", (t) => {
+	const agent = inventoryFixture(t);
+	const records = [
+		"./local/pi-skin/open-tui",
+		"./local/pi-skin/tidy",
+		"./local/pi-skin",
+		"./local/pi-exa-lite",
+		"npm:demo",
+	].map((source) => ({ source, scope: "user" as const, filtered: false }));
+	const items = packageTargets(
+		records,
+		["ask-user-question.ts", "alma-live.ts", "hooks/src/index.ts", "hooks/other.ts"].map((f) =>
+			join(agent, "extensions", f),
+		),
+	);
+	assert.deepEqual(
+		items.map((i) => [i.name, i.kind]),
+		[
+			["Pi Skin", "Git"],
+			["pi-exa-lite", "Local"],
+			["demo", "npm"],
+			["ask-user-question", "Patched"],
+			["alma-live", "Local"],
+			["hooks", "Local"],
+		],
+	);
+	assert.equal(items[0].aliases?.length, 2);
+	assert.equal(items[3].managed?.key, "ask-user-question");
+	assert.equal(items[4].managed, undefined);
+	assert.equal(items[4].pinned, true);
+});
+
+test("managed update uses the checked collection commit, never native pi update", async (t) => {
+	const agent = inventoryFixture(t);
+	const { h, menu, open, done, calls } = fixture(t);
+	const panel = open();
+	h.click("Check");
+	await settle();
+	const helper = join(agent, "local/.pi-extensions/manager/scripts/panel.mjs");
+	assert.deepEqual(calls[0], [process.execPath, helper, "check", agent]);
+	const ref = "a".repeat(40);
+	await done(JSON.stringify({ ref, items: { "local/pi-skin": { status: "ready", version: "bbcc1122" } } }));
+	h.click("Pi Skin");
+	h.key("u");
+	assert.deepEqual(calls[1], [process.execPath, helper, "update", agent, "pi-skin", ref]);
+	await done(JSON.stringify({ updated: "local/pi-skin" }));
+	assert.match(h.lines().join(" "), /Restart Pi/);
+	assert.equal(menu.updates.length, 3);
+	h.key("u");
+	assert.equal(calls.length, 2);
+	h.key("\x1b");
+	await panel;
+});
+
+test("a patch conflict is visible but cannot be installed", async (t) => {
+	inventoryFixture(t);
+	const { h, open, done, calls } = fixture(t);
+	const panel = open();
+	h.key("c");
+	await settle();
+	await done(JSON.stringify({ ref: "b".repeat(40), items: { "local/pi-skin": { status: "conflict" } } }));
+	h.click("Pi Skin");
+	assert.match(h.lines().join(" "), /Patch check failed/);
+	h.key("u");
+	assert.equal(calls.length, 1);
+	h.key("\x1b");
+	await panel;
 });

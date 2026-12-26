@@ -8,7 +8,10 @@ import { clean, tr } from "../settings/preferences.ts";
 import type { Panel } from "../ui/picker.ts";
 
 type Log = { key: string; name: string; file: string; version: string };
-type Extension = { sourceInfo: { origin: string; baseDir?: string; changelogPath?: string; source: string } };
+type Extension = {
+	hidden?: boolean;
+	sourceInfo: { path?: string; origin: string; baseDir?: string; changelogPath?: string; source: string };
+};
 export type StartupNotes = {
 	startupNoticesShown: boolean;
 	changelogMarkdown?: string;
@@ -27,6 +30,7 @@ function pending(): Record<string, string> {
 export class Changelogs {
 	readonly pi: Log = { key: "pi", name: "Pi", file: join(getPackageDir(), "CHANGELOG.md"), version: VERSION };
 	readonly packages = new Map<string, Log>();
+	loaded: string[] = [];
 	private unread = pending();
 
 	has(log: Log) {
@@ -44,6 +48,9 @@ export class Changelogs {
 	capture(host: StartupNotes) {
 		try {
 			const extensions = host.session?.resourceLoader?.getExtensions().extensions ?? [];
+			this.loaded = extensions.flatMap(({ sourceInfo: info, hidden }) =>
+				!hidden && info.origin === "top-level" && info.path ? [info.path] : [],
+			);
 			this.packages.clear();
 			for (const { sourceInfo: info } of extensions) {
 				if (
