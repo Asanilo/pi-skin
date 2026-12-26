@@ -29,3 +29,8 @@ jobs:
           npm install --no-save --include=dev --ignore-scripts --legacy-peer-deps @earendil-works/pi-coding-agent@1.11.0 @earendil-works/pi-tui@1.11.0
           npm run check
           PATH="$PWD/node_modules/.bin:$PATH" python3 scripts/session-smoke.py
+      - name: Check Pi 1.12.0 alongside the locked 1.10.0 development host
+        run: |
+          npm install --no-save --include=dev --ignore-scripts --legacy-peer-deps @earendil-works/pi-coding-agent@1.12.0 @earendil-works/pi-tui@1.12.0
+          npm run check
+          PATH="$PWD/node_modules/.bin:$PATH" python3 scripts/session-smoke.py

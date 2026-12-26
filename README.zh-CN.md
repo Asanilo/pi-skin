@@ -21,7 +21,7 @@
 
 ## 安装
 
-已在 **Linux、Pi 1.10.0 或 1.11.0、Node.js 26** 下测试。先用 `pi --version` 确认版本。还需要 npm、Git、Bash、GNU tar、coreutils 和 flock。推荐 Kitty 搭配 Nerd Font。
+已在 **Linux、Pi 1.10.0、1.11.0 或 1.12.0、Node.js 26** 下测试。先用 `pi --version` 确认版本。还需要 npm、Git、Bash、GNU tar、coreutils 和 flock。推荐 Kitty 搭配 Nerd Font。
 
 关闭 Pi，在存放源码的目录中执行以下命令。
 

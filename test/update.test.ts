@@ -34,7 +34,7 @@ function fixture(t: TestContext) {
 		{ source: sources[1], displayName: "@org/second" },
 		{ source: sources[2], displayName: "github.com/demo/addon" },
 	]);
-	const release = t.mock.method(globalThis, "fetch", async () => Response.json({ version: "1.12.0" }));
+	const release = t.mock.method(globalThis, "fetch", async () => Response.json({ version: "1.13.0" }));
 	const calls: string[][] = [];
 	let finish!: (value: any) => void;
 	const pi = {
@@ -114,10 +114,10 @@ test("Official check and update stay independent of extension updates", async (t
 	assert.equal(release.mock.callCount(), 1);
 	assert.equal(check.mock.callCount(), 0);
 	assert.equal(calls.length, 0);
-	assert.match(h.lines().join(" "), /1\.12\.0/);
+	assert.match(h.lines().join(" "), /1\.13\.0/);
 	h.click("Update");
 	assert.deepEqual(calls, [["pi", "update", "--self"]]);
-	await done("Updated pi from 1.11.0 to 1.12.0");
+	await done("Updated pi from 1.12.0 to 1.13.0");
 	assert.equal(menu.piUpdate, undefined);
 	assert.match(h.lines().join(" "), /Restart Pi/);
 	h.key("\x1b");

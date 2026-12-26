@@ -1,10 +1,10 @@
 import { VERSION, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { tr } from "../settings/preferences.ts";
 
-const tested = ["1.10.0", "1.11.0"];
+const tested = ["1.10.0", "1.11.0", "1.12.0"];
 export const supportedPi = tested.join(" || ");
 export const compatible = tested.includes(VERSION);
-export const plainFileCompletions = VERSION === "1.11.0";
+export const plainFileCompletions = compatible && VERSION !== "1.10.0";
 export function warnIfUnsupported(ctx: ExtensionContext) {
 	if (!compatible && ctx.mode === "tui" && ctx.hasUI)
 		ctx.ui.notify(

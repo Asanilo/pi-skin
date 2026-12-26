@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Support Pi 1.12.0 and keep compatibility checks for both previous releases.
 - Prebuild the three extensions during setup and deploy. Verify them in an offline Pi process before activation and use content-based filenames for reloads.
 
 - Speed up release notes with a wider reading area, cached pages and a smaller portrait preview when returning to the menu.

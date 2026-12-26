@@ -1,6 +1,6 @@
 # Interaction checks
 
-Run these in a disposable profile on Pi 1.10.0 and 1.11.0. Use a wide fullscreen Kitty window, then resize to around 60 × 24. The tests in `test/` exercise the underlying hit regions, state transitions and output widths.
+Run these in a disposable profile on Pi 1.10.0, 1.11.0 and 1.12.0. Use a wide fullscreen Kitty window, then resize to around 60 × 24. The tests in `test/` exercise the underlying hit regions, state transitions and output widths.
 
 | Area | Exercise | Expected result |
 | --- | --- | --- |

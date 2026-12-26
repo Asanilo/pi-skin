@@ -23,7 +23,7 @@ A customizable home screen and reading tools for the [Pi coding agent](https://g
 
 ## Install
 
-Tested on **Linux with Pi 1.10.0 or 1.11.0 and Node.js 26**. Check `pi --version` first. Setup also needs npm, Git, Bash, GNU tar, coreutils and flock. Kitty with a Nerd Font gives the full image and icon experience.
+Tested on **Linux with Pi 1.10.0, 1.11.0 or 1.12.0 and Node.js 26**. Check `pi --version` first. Setup also needs npm, Git, Bash, GNU tar, coreutils and flock. Kitty with a Nerd Font gives the full image and icon experience.
 
 Close Pi, then run these commands in a directory where you keep source checkouts.
 
